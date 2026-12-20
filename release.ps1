@@ -1,6 +1,6 @@
 param(
     [string]$Python = "python",
-    [string]$Repo = "kevindepro10-cool/kevin-hop",
+    [string]$Repo = "kevindepro10-cool/kevinhop",
     [switch]$SkipBuild,
     [switch]$Draft
 )

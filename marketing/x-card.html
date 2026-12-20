@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --bg: #07090d;
+    --text: #f4f6f9;
+    --muted: #b6bdc9;
+    --dim: #7e8795;
+    --line: rgba(255,255,255,0.10);
+    --line-strong: rgba(255,255,255,0.20);
+    --ink: #0a0d12;
+    --ok: #8edcb1;
+    --font: "Segoe UI", "Inter", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 1600px; height: 900px; overflow: hidden; }
+  body {
+    font-family: var(--font);
+    color: var(--text);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+    position: relative;
+  }
+  .ambient {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(48% 55% at 8% 2%, rgba(255,255,255,0.16), transparent 62%),
+      radial-gradient(42% 50% at 94% 10%, rgba(206,222,246,0.13), transparent 64%),
+      radial-gradient(46% 50% at 82% 98%, rgba(255,255,255,0.08), transparent 66%),
+      linear-gradient(160deg, #0c1017 0%, #07090d 48%, #040609 100%);
+  }
+  .ambient::after {
+    content: ""; position: absolute; inset: 0;
+    background-image: radial-gradient(rgba(255,255,255,0.055) 1.2px, transparent 1.2px);
+    background-size: 52px 52px;
+    mask-image: linear-gradient(120deg, rgba(0,0,0,0.8), transparent 70%);
+    -webkit-mask-image: linear-gradient(120deg, rgba(0,0,0,0.8), transparent 70%);
+  }
+  .card {
+    position: relative; z-index: 1;
+    width: 1600px; height: 900px;
+    padding: 70px 78px 64px;
+    display: grid;
+    grid-template-columns: 720px 1fr;
+    gap: 48px;
+    align-items: center;
+  }
+  .left { min-width: 0; }
+  .brand-row { display: flex; align-items: center; gap: 16px; margin-bottom: 38px; }
+  .brand-row svg { width: 58px; height: 58px; border-radius: 16px; box-shadow: 0 14px 34px rgba(0,0,0,0.5); flex: none; }
+  .brand-name { font-size: 31px; letter-spacing: -0.025em; font-weight: 400; }
+  .brand-name b { font-weight: 700; }
+  .ver {
+    margin-left: 4px; font-size: 14px; color: var(--muted); padding: 5px 11px; border-radius: 999px;
+    border: 1px solid var(--line); background: rgba(255,255,255,0.05);
+  }
+  .open-badge {
+    margin-left: auto; display: inline-flex; align-items: center; gap: 8px;
+    font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted);
+    padding: 8px 13px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,0.04);
+  }
+  .open-badge i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 12px rgba(142,220,177,0.9); }
+  h1 {
+    font-size: 76px; line-height: 0.98; letter-spacing: -0.045em; font-weight: 700;
+    margin: 0 0 26px;
+  }
+  h1 em {
+    font-style: normal;
+    background: linear-gradient(180deg, #ffffff, #9fa9b9);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .lead { font-size: 22px; line-height: 1.5; color: var(--muted); margin: 0 0 30px; max-width: 640px; }
+  .lead code {
+    font-family: "Cascadia Code", Consolas, monospace; font-size: 18px; color: #e8edf4;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.09);
+    border-radius: 7px; padding: 2px 7px;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 34px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 9px; padding: 9px 15px; border-radius: 999px;
+    border: 1px solid var(--line); background: rgba(255,255,255,0.045); color: var(--muted); font-size: 15px;
+  }
+  .chip i { width: 6px; height: 6px; border-radius: 50%; background: #eef2f7; opacity: 0.9; }
+  .cta { display: flex; align-items: center; gap: 14px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px; padding: 15px 24px; border-radius: 999px;
+    font-size: 17px; font-weight: 600; letter-spacing: -0.01em;
+  }
+  .btn-primary {
+    color: var(--ink);
+    background: linear-gradient(180deg, #ffffff, #dfe5ee);
+    box-shadow: inset 0 1px 0 #fff, 0 18px 42px rgba(0,0,0,0.5);
+  }
+  .btn-ghost { color: var(--text); border: 1px solid var(--line-strong); background: rgba(255,255,255,0.05); font-weight: 500; }
+  .btn svg { width: 18px; height: 18px; }
+  .url { margin-top: 22px; font-size: 14px; color: var(--dim); letter-spacing: 0.01em; }
+
+  /* ---------- app mockup ---------- */
+  .stage { position: relative; height: 700px; min-width: 0; }
+  .stage::before {
+    content: ""; position: absolute; inset: 8% 0 2% 0;
+    background: radial-gradient(closest-side, rgba(255,255,255,0.20), transparent 72%);
+    filter: blur(30px);
+  }
+  .app {
+    position: absolute; top: 68px; left: 10px; width: 704px;
+    display: grid; grid-template-columns: 150px 1fr;
+    border-radius: 24px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.18);
+    background: linear-gradient(160deg, rgba(16,19,26,0.96), rgba(7,9,13,0.98));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 50px 110px rgba(0,0,0,0.7), 0 0 0 1px rgba(0,0,0,0.5);
+    transform: rotate(-1.2deg);
+  }
+  .app-side {
+    background: linear-gradient(180deg, rgba(12,15,21,0.98), rgba(8,10,14,0.99));
+    border-right: 1px solid rgba(255,255,255,0.08);
+    padding: 20px 14px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .app-brand { display: flex; align-items: center; gap: 9px; padding: 0 2px; }
+  .app-brand svg { width: 26px; height: 26px; border-radius: 7px; flex: none; }
+  .app-brand b { font-size: 13px; letter-spacing: -0.01em; }
+  .app-brand b span { font-weight: 400; }
+  .app-brand small { margin-left: auto; color: var(--dim); font-size: 9px; border: 1px solid var(--line); padding: 2px 5px; border-radius: 5px; }
+  .app-label { font-size: 8.5px; letter-spacing: 0.17em; color: var(--dim); padding: 4px 5px 0; }
+  .app-nav { display: flex; flex-direction: column; gap: 4px; }
+  .app-nav div { display: flex; align-items: center; gap: 9px; padding: 9px 9px; border-radius: 10px; color: var(--muted); font-size: 11px; }
+  .app-nav div i { width: 10px; height: 10px; border-radius: 3px; border: 1.3px solid rgba(255,255,255,0.38); }
+  .app-nav div.on {
+    background: linear-gradient(180deg, rgba(255,255,255,0.19), rgba(255,255,255,0.06));
+    border: 1px solid rgba(255,255,255,0.22); color: var(--text);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.24);
+  }
+  .app-nav div.on i { background: #eef2f7; border-color: #eef2f7; }
+  .app-protect { margin-top: auto; border: 1px solid var(--line); border-radius: 13px; padding: 10px; background: rgba(255,255,255,0.035); }
+  .app-protect .row { display: flex; align-items: center; justify-content: space-between; font-size: 10px; color: var(--muted); }
+  .app-protect .toggle { width: 26px; height: 14px; border-radius: 999px; background: linear-gradient(180deg,#ffffff,#dfe5ee); position: relative; }
+  .app-protect .toggle::after { content: ""; position: absolute; right: 2px; top: 2px; width: 10px; height: 10px; border-radius: 50%; background: #0a0d12; }
+  .app-protect .status { margin-top: 7px; font-size: 8.5px; color: var(--dim); display: flex; align-items: center; gap: 5px; }
+  .app-protect .status i { width: 5px; height: 5px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 7px rgba(142,220,177,0.85); }
+  .app-main { padding: 16px 17px 17px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .app-top { display: flex; align-items: center; justify-content: space-between; color: var(--dim); font-size: 9px; letter-spacing: 0.13em; text-transform: uppercase; padding-bottom: 11px; border-bottom: 1px solid rgba(255,255,255,0.07); }
+  .app-top b { color: var(--text); letter-spacing: 0.06em; }
+  .app-bento { display: grid; grid-template-columns: 1.25fr 1fr; gap: 11px; flex: 1; }
+  .app-card {
+    border-radius: 15px; border: 1px solid rgba(255,255,255,0.12);
+    background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.025));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.15);
+    padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  }
+  .app-card .cap { font-size: 8.5px; letter-spacing: 0.15em; color: var(--dim); text-transform: uppercase; }
+  .app-card .big { font-size: 17px; font-weight: 600; letter-spacing: -0.015em; }
+  .app-card .sub { font-size: 9.5px; color: var(--muted); line-height: 1.5; }
+  .app-card .chip2 { align-self: flex-start; font-size: 8.5px; padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.07); color: var(--muted); }
+  .app-card .bar { height: 6px; border-radius: 99px; background: rgba(255,255,255,0.1); overflow: hidden; margin-top: 2px; }
+  .app-card .bar i { display: block; height: 100%; width: 64%; border-radius: 99px; background: linear-gradient(90deg, #ffffff, #9aa3b2); }
+  .app-card .kv { display: flex; justify-content: space-between; font-size: 9px; color: var(--dim); }
+  .app-card .kv b { color: var(--text); font-weight: 600; }
+  .app-card .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; }
+  .app-card .mini { border: 1px solid rgba(255,255,255,0.09); border-radius: 10px; padding: 8px 9px; background: rgba(255,255,255,0.03); }
+  .app-card .mini span { display: block; font-size: 7.5px; letter-spacing: 0.12em; color: var(--dim); text-transform: uppercase; }
+  .app-card .mini b { font-size: 12px; }
+  .app-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .app-action {
+    border-radius: 13px; border: 1px solid rgba(255,255,255,0.13); background: rgba(255,255,255,0.05);
+    padding: 11px 12px; font-size: 10px; color: var(--muted); display: flex; align-items: center; gap: 8px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.1);
+  }
+  .app-action.primary { background: linear-gradient(180deg, #ffffff, #e2e7ef); color: var(--ink); font-weight: 600; border-color: #fff; }
+  .app-action i { width: 13px; height: 13px; border-radius: 4px; border: 1.5px solid currentColor; opacity: 0.75; flex: none; }
+  .toast {
+    position: absolute; right: -12px; bottom: 74px; z-index: 4;
+    display: flex; align-items: center; gap: 13px; padding: 15px 19px; border-radius: 18px;
+    background: rgba(16,19,26,0.93); border: 1px solid rgba(255,255,255,0.18);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 24px 54px rgba(0,0,0,0.6);
+    backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+    transform: rotate(0.6deg);
+  }
+  .toast svg { width: 34px; height: 34px; border-radius: 9px; flex: none; }
+  .toast b { display: block; font-size: 14px; }
+  .toast span { color: var(--muted); font-size: 12px; }
+  .float-chip {
+    position: absolute; z-index: 5; display: inline-flex; align-items: center; gap: 9px;
+    padding: 11px 15px; border-radius: 999px; font-size: 13px; color: var(--muted);
+    background: rgba(14,17,23,0.86); border: 1px solid rgba(255,255,255,0.16);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 16px 36px rgba(0,0,0,0.5);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  }
+  .float-chip i { width: 7px; height: 7px; border-radius: 50%; background: #eef2f7; }
+  .float-chip.top { top: 12px; right: 2px; transform: rotate(2deg); }
+  .float-chip.bottom { left: -14px; bottom: 26px; transform: rotate(-2deg); }
+  .corner-note { position: absolute; left: 78px; bottom: 34px; font-size: 12px; color: rgba(255,255,255,0.32); letter-spacing: 0.04em; }
+</style>
+</head>
+<body>
+<div class="ambient"></div>
+<div class="card">
+  <div class="left">
+    <div class="brand-row">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#eef2f7"/><rect x="22" y="17" width="15" height="66" fill="#0a0d12"/><path d="M34 52 L75 19 M48 45 L82 82" stroke="#0a0d12" stroke-width="15" fill="none"/></svg>
+      <span class="brand-name">kevin <b>hop</b></span>
+      <span class="ver">v1.0.3</span>
+      <span class="open-badge"><i></i> Open Source</span>
+    </div>
+    <h1>OpenCode, das nie am <em>Limit</em> stehen bleibt.</h1>
+    <p class="lead">Free-Limit erkannt? kevin hop holt per Cloudflare WARP eine neue IP, komprimiert den Chat mit <code>/compact</code> und tippt <code>weiter</code></p>
+    <div class="chips">
+      <span class="chip"><i></i> Liquid Glass UI</span>
+      <span class="chip"><i></i> 9 Themes</span>
+      <span class="chip"><i></i> Installer &amp; Auto-Update</span>
+      <span class="chip"><i></i> Keine Telemetrie</span>
+    </div>
+    <div class="cta">
+      <span class="btn btn-primary">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16"/></svg>
+        Für Windows
+      </span>
+      <span class="btn btn-ghost">Open Source auf GitHub</span>
+    </div>
+    <div class="url">kevindepro10-cool.github.io/kevinhop · github.com/kevindepro10-cool/kevinhop</div>
+  </div>
+
+  <div class="stage" aria-hidden="true">
+    <div class="float-chip top"><i></i> Liquid Glass · Orbit Deck</div>
+    <div class="app">
+      <div class="app-side">
+        <div class="app-brand">
+          <svg viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#eef2f7"/><rect x="22" y="17" width="15" height="66" fill="#0a0d12"/><path d="M34 52 L75 19 M48 45 L82 82" stroke="#0a0d12" stroke-width="15" fill="none"/></svg>
+          <b><span>kevin</span> hop</b>
+          <small>v1.0.3</small>
+        </div>
+        <div class="app-label">WORKSPACE</div>
+        <div class="app-nav">
+          <div class="on"><i></i> Simple</div>
+          <div><i></i> Advanced</div>
+          <div><i></i> Ranking</div>
+          <div><i></i> Styles</div>
+        </div>
+        <div class="app-label">QUICK ACTIONS</div>
+        <div class="app-nav">
+          <div><i></i> Theme</div>
+          <div><i></i> Refresh</div>
+          <div><i></i> Report</div>
+        </div>
+        <div class="app-protect">
+          <div class="row"><span>Protection</span><span class="toggle"></span></div>
+          <div class="status"><i></i> Connected</div>
+        </div>
+      </div>
+      <div class="app-main">
+        <div class="app-top"><span>kevin hop · <b>Overview</b></span><span>— □ ×</span></div>
+        <div class="app-bento">
+          <div class="app-card">
+            <div class="cap">OpenCode Status</div>
+            <div class="big">Working, protected</div>
+            <div class="sub">WARP · OpenCode only. Fresh address, banner cleared, chat compacted.</div>
+            <div class="chip2">WARP connected</div>
+            <div class="grid2">
+              <div class="mini"><span>Your IP</span><b>fresh</b></div>
+              <div class="mini"><span>New IPs</span><b>ready</b></div>
+            </div>
+          </div>
+          <div class="app-card">
+            <div class="cap">Token Usage</div>
+            <div class="kv"><span>Context</span><b>64%</b></div>
+            <div class="bar"><i></i></div>
+            <div class="kv" style="margin-top:10px"><span>Compacts at</span><b>170k</b></div>
+            <div class="bar"><i style="width:82%"></i></div>
+            <div class="sub" style="margin-top:auto">Auto-compress armed</div>
+          </div>
+        </div>
+        <div class="app-actions">
+          <div class="app-action primary"><i></i> Launch Desktop</div>
+          <div class="app-action"><i></i> New IP</div>
+          <div class="app-action"><i></i> TURBO</div>
+        </div>
+      </div>
+    </div>
+    <div class="toast">
+      <svg viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#eef2f7"/><rect x="22" y="17" width="15" height="66" fill="#0a0d12"/><path d="M34 52 L75 19 M48 45 L82 82" stroke="#0a0d12" stroke-width="15" fill="none"/></svg>
+      <div><b>kevin hop</b><span>Neue IP aktiv · Chat läuft weiter</span></div>
+    </div>
+    <div class="float-chip bottom"><i></i> Automatischer WARP-Hop</div>
+  </div>
+</div>
+</body>
+</html>

@@ -8,9 +8,9 @@ going where it stopped.
 Windows 10/11 uses an openhop-style WebView2 window (pywebview + pythonnet +
 CoreCLR); Linux / fallback uses the Tk UI. Plain Python 3.9+ for the engine.
 
-**Website:** https://kevindepro10-cool.github.io/kevin-hop/  
-**Source:** https://github.com/kevindepro10-cool/kevin-hop  
-**Download:** [GitHub Releases](https://github.com/kevindepro10-cool/kevin-hop/releases/latest)
+**Website:** https://kevindepro10-cool.github.io/kevinhop/  
+**Source:** https://github.com/kevindepro10-cool/kevinhop  
+**Download:** [GitHub Releases](https://github.com/kevindepro10-cool/kevinhop/releases/latest)
 
 ## Files
 
@@ -172,7 +172,7 @@ Publishing a release (only the setup exe is uploaded as asset):
 powershell -NoProfile -ExecutionPolicy Bypass -File .\release.ps1 -SkipBuild
 ```
 
-The repo `kevindepro10-cool/kevin-hop` is public and contains the complete
+The repo `kevindepro10-cool/kevinhop` is public and contains the complete
 source code, installer source, build scripts and website (`docs/index.html`) —
 no local settings, logs, reports, credentials or other personal data. Release
 assets contain only the setup exe.
@@ -182,7 +182,7 @@ assets contain only the setup exe.
 The project site is a single self-contained file at `docs/index.html` (no
 external fonts, scripts or trackers) and is published with GitHub Pages:
 
-https://kevindepro10-cool.github.io/kevin-hop/
+https://kevindepro10-cool.github.io/kevinhop/
 
 It includes German/English copy, feature and theme overviews, the setup and
 update flow, download/source links and privacy notes.
@@ -222,7 +222,7 @@ and "Start with Windows" writes/removes the `kevin-hop` value in
   probe), lets you pick/reset one or auto-heal to the fastest; the chosen endpoint
   persists in `webui_state.json["prefs"]["clean_endpoint"]`.
 - **Notices, update, voice, test notification** — notices/maintenance stay local;
-  the updater checks the public GitHub repo `kevindepro10-cool/kevin-hop`
+  the updater checks the public GitHub repo `kevindepro10-cool/kevinhop`
   (`/releases/latest`) at startup and every 5 minutes. Only the installer exe is
   published as release asset; the source code is public in the same repo, but no
   settings, logs, reports or other personal data are included. A newer release fires a

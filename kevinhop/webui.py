@@ -944,7 +944,7 @@ APP_SETTING_DEFAULTS = {
 }
 
 EDGE_POOL = ["2606:4700:30::ac43:a082", "2606:4700:30::6812:2c5b"]
-UPDATE_REPO_DEFAULT = "kevindepro10-cool/kevin-hop"
+UPDATE_REPO_DEFAULT = "kevindepro10-cool/kevinhop"
 UPDATE_CHECK_INTERVAL = 300.0  # seconds between background checks
 
 
