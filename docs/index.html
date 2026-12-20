@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="de" data-lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kevin hop — OpenCode Autopilot für Windows</title>
+<meta name="description" content="kevin hop hält OpenCode am Laufen: erkennt das Free-Limit, holt per Cloudflare WARP eine neue IP, komprimiert den Chat und tippt weiter. Liquid-Glass-Oberfläche, Installer, Auto-Updates, Open Source.">
+<meta property="og:title" content="kevin hop — OpenCode Autopilot für Windows">
+<meta property="og:description" content="Free-Limit erkannt? kevin hop holt eine neue IP, komprimiert den Chat und macht weiter. Liquid Glass UI, Installer, Auto-Updates.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://kevindepro10-cool.github.io/kevin-hop/">
+<link rel="canonical" href="https://kevindepro10-cool.github.io/kevin-hop/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23eef2f7'/%3E%3Crect x='22' y='17' width='15' height='66' fill='%230a0d12'/%3E%3Cpath d='M34 52 L75 19 M48 45 L82 82' stroke='%230a0d12' stroke-width='15' fill='none'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #07090d;
+    --bg-deep: #030406;
+    --surface: rgba(21, 24, 30, 0.72);
+    --surface-2: rgba(30, 34, 42, 0.66);
+    --line: rgba(255, 255, 255, 0.09);
+    --line-strong: rgba(255, 255, 255, 0.18);
+    --text: #f4f6f9;
+    --muted: #b6bdc9;
+    --dim: #7e8795;
+    --accent: #eef2f7;
+    --accent-hi: #ffffff;
+    --ink: #0a0d12;
+    --ok: #8edcb1;
+    --radius: 22px;
+    --font: "Segoe UI", "Inter", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--font);
+    color: var(--text);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+    line-height: 1.55;
+  }
+  a { color: inherit; text-decoration: none; }
+  img, svg { display: block; }
+  .wrap { width: min(1180px, calc(100% - 48px)); margin: 0 auto; }
+
+  /* ---------- language toggle ---------- */
+  html[data-lang="de"] .lang-en { display: none !important; }
+  html[data-lang="en"] .lang-de { display: none !important; }
+
+  /* ---------- ambient background ---------- */
+  .ambient {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(60% 48% at 12% 2%, rgba(255, 255, 255, 0.14), transparent 62%),
+      radial-gradient(52% 44% at 92% 6%, rgba(210, 224, 244, 0.11), transparent 64%),
+      radial-gradient(60% 50% at 78% 96%, rgba(255, 255, 255, 0.07), transparent 66%),
+      linear-gradient(180deg, #0b0e14 0%, #07090d 42%, #05070a 100%);
+    pointer-events: none;
+  }
+  .ambient::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+    background-size: 46px 46px;
+    mask-image: linear-gradient(180deg, rgba(0,0,0,0.55), transparent 70%);
+    -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,0.55), transparent 70%);
+  }
+
+  /* ---------- glass ---------- */
+  .glass {
+    background: linear-gradient(180deg, rgba(255,255,255,0.065), rgba(255,255,255,0.025));
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    backdrop-filter: blur(26px) saturate(1.25);
+    -webkit-backdrop-filter: blur(26px) saturate(1.25);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), 0 24px 60px rgba(0,0,0,0.42);
+  }
+
+  /* ---------- nav ---------- */
+  .nav-shell {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    padding: 14px 0 10px;
+    background: linear-gradient(180deg, rgba(7,9,13,0.86), rgba(7,9,13,0.35) 70%, transparent);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+  .nav {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 10px 14px 10px 18px;
+    border-radius: 999px;
+    background: rgba(15, 18, 24, 0.72);
+    border: 1px solid var(--line);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 18px 40px rgba(0,0,0,0.45);
+    backdrop-filter: blur(28px) saturate(1.3);
+    -webkit-backdrop-filter: blur(28px) saturate(1.3);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-size: 16px; letter-spacing: -0.01em; }
+  .brand svg { width: 30px; height: 30px; border-radius: 8px; }
+  .brand span b { font-weight: 700; }
+  .brand small { color: var(--dim); font-size: 11px; margin-left: 4px; }
+  .nav-links { display: flex; gap: 4px; margin-left: auto; }
+  .nav-links a {
+    color: var(--muted);
+    font-size: 13.5px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    transition: color .18s, background .18s;
+  }
+  .nav-links a:hover { color: var(--text); background: rgba(255,255,255,0.07); }
+  .nav-actions { display: flex; align-items: center; gap: 8px; }
+  .lang-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font: inherit;
+    font-size: 12.5px;
+    padding: 7px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: color .18s, border-color .18s, background .18s;
+  }
+  .lang-btn:hover { color: var(--text); border-color: var(--line-strong); background: rgba(255,255,255,0.09); }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    font-weight: 600;
+    font-size: 14px;
+    padding: 11px 18px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: transform .18s, box-shadow .18s, background .18s, border-color .18s;
+    white-space: nowrap;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn-primary {
+    background: linear-gradient(180deg, #ffffff, #dfe5ee);
+    color: var(--ink);
+    box-shadow: inset 0 1px 0 #fff, 0 14px 34px rgba(0,0,0,0.42);
+  }
+  .btn-primary:hover { box-shadow: inset 0 1px 0 #fff, 0 18px 42px rgba(0,0,0,0.52); }
+  .btn-ghost {
+    background: rgba(255,255,255,0.05);
+    border-color: var(--line-strong);
+    color: var(--text);
+  }
+  .btn-ghost:hover { background: rgba(255,255,255,0.1); }
+  .btn-sm { padding: 9px 14px; font-size: 13px; }
+
+  /* ---------- hero ---------- */
+  .hero { padding: 74px 0 42px; }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr); gap: 54px; align-items: center; }
+  .kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 11.5px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 7px 13px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(255,255,255,0.04);
+    margin-bottom: 22px;
+  }
+  .kicker i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px rgba(255,255,255,0.8); }
+  h1 {
+    font-size: clamp(38px, 5vw, 62px);
+    line-height: 1.02;
+    letter-spacing: -0.035em;
+    font-weight: 700;
+    margin: 0 0 20px;
+  }
+  h1 em { font-style: normal; color: var(--accent); background: linear-gradient(180deg, #ffffff, #aeb7c6); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  .lead { font-size: 17px; color: var(--muted); max-width: 54ch; margin: 0 0 28px; }
+  .hero-cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 18px; }
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--dim); font-size: 12.5px; }
+  .meta-row span { display: inline-flex; align-items: center; gap: 6px; }
+  .meta-row i { width: 4px; height: 4px; border-radius: 50%; background: var(--dim); display: inline-block; }
+
+  /* ---------- app mockup ---------- */
+  .mock-stage { position: relative; }
+  .mock-stage::before {
+    content: "";
+    position: absolute;
+    inset: 8% 4% -8% 6%;
+    background: radial-gradient(closest-side, rgba(255,255,255,0.17), transparent 72%);
+    filter: blur(18px);
+    z-index: 0;
+  }
+  .app {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 122px 1fr;
+    width: 100%;
+    max-width: 560px;
+    margin-left: auto;
+    aspect-ratio: 1.42;
+    border-radius: 18px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.16);
+    background: linear-gradient(160deg, rgba(16,19,26,0.95), rgba(7,9,13,0.97));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 40px 90px rgba(0,0,0,0.62), 0 0 0 1px rgba(0,0,0,0.4);
+    font-size: 8.5px;
+    color: var(--text);
+  }
+  .app-side {
+    background: linear-gradient(180deg, rgba(12,15,21,0.96), rgba(8,10,14,0.98));
+    border-right: 1px solid rgba(255,255,255,0.08);
+    padding: 13px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .app-brand { display: flex; align-items: center; gap: 7px; padding: 0 2px; }
+  .app-brand svg { width: 20px; height: 20px; border-radius: 6px; }
+  .app-brand b { font-size: 10px; letter-spacing: -0.01em; }
+  .app-brand b span { font-weight: 400; }
+  .app-brand small { margin-left: auto; color: var(--dim); font-size: 7px; border: 1px solid var(--line); padding: 1px 4px; border-radius: 4px; }
+  .app-label { font-size: 6.5px; letter-spacing: 0.16em; color: var(--dim); padding: 4px 4px 0; }
+  .app-nav { display: flex; flex-direction: column; gap: 2px; }
+  .app-nav div {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 7px;
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 8px;
+  }
+  .app-nav div i { width: 8px; height: 8px; border-radius: 2.5px; border: 1px solid rgba(255,255,255,0.35); }
+  .app-nav div.on {
+    background: linear-gradient(180deg, rgba(255,255,255,0.18), rgba(255,255,255,0.06));
+    border: 1px solid rgba(255,255,255,0.2);
+    color: var(--text);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.22);
+  }
+  .app-nav div.on i { background: var(--accent); border-color: var(--accent); }
+  .app-protect { margin-top: auto; border: 1px solid var(--line); border-radius: 10px; padding: 7px; background: rgba(255,255,255,0.03); }
+  .app-protect .row { display: flex; align-items: center; justify-content: space-between; font-size: 7.5px; color: var(--muted); }
+  .app-protect .toggle { width: 20px; height: 11px; border-radius: 999px; background: linear-gradient(180deg,#ffffff,#dfe5ee); position: relative; }
+  .app-protect .toggle::after { content: ""; position: absolute; right: 1.5px; top: 1.5px; width: 8px; height: 8px; border-radius: 50%; background: #0a0d12; }
+  .app-protect .status { margin-top: 5px; font-size: 6.5px; color: var(--dim); display: flex; align-items: center; gap: 4px; }
+  .app-protect .status i { width: 4px; height: 4px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 6px rgba(142,220,177,0.8); }
+  .app-main { padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .app-top { display: flex; align-items: center; justify-content: space-between; color: var(--dim); font-size: 7px; letter-spacing: 0.12em; text-transform: uppercase; padding-bottom: 7px; border-bottom: 1px solid rgba(255,255,255,0.07); }
+  .app-top b { color: var(--text); letter-spacing: 0.06em; }
+  .app-bento { display: grid; grid-template-columns: 1.25fr 1fr; gap: 8px; flex: 1; min-height: 0; }
+  .app-card {
+    border-radius: 11px;
+    border: 1px solid rgba(255,255,255,0.11);
+    background: linear-gradient(180deg, rgba(255,255,255,0.075), rgba(255,255,255,0.025));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.14);
+    padding: 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+  .app-card .cap { font-size: 6.5px; letter-spacing: 0.14em; color: var(--dim); text-transform: uppercase; }
+  .app-card .big { font-size: 11.5px; font-weight: 600; letter-spacing: -0.01em; }
+  .app-card .sub { font-size: 7px; color: var(--muted); line-height: 1.45; }
+  .app-card .chip { align-self: flex-start; font-size: 6.5px; padding: 2px 6px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.07); color: var(--muted); }
+  .app-card .bar { height: 4px; border-radius: 99px; background: rgba(255,255,255,0.1); overflow: hidden; margin-top: 2px; }
+  .app-card .bar i { display: block; height: 100%; width: 64%; border-radius: 99px; background: linear-gradient(90deg, #ffffff, #9aa3b2); }
+  .app-card .kv { display: flex; justify-content: space-between; font-size: 6.8px; color: var(--dim); }
+  .app-card .kv b { color: var(--text); font-weight: 600; }
+  .app-card .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 2px; }
+  .app-card .mini { border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; padding: 5px 6px; background: rgba(255,255,255,0.025); }
+  .app-card .mini span { display: block; font-size: 6px; letter-spacing: 0.1em; color: var(--dim); text-transform: uppercase; }
+  .app-card .mini b { font-size: 8.5px; }
+  .app-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .app-action {
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(255,255,255,0.05);
+    padding: 7px 8px;
+    font-size: 7px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.1);
+  }
+  .app-action.primary { background: linear-gradient(180deg, #ffffff, #e2e7ef); color: var(--ink); font-weight: 600; border-color: #fff; }
+  .app-action i { width: 10px; height: 10px; border-radius: 3px; border: 1.4px solid currentColor; opacity: 0.75; flex: none; }
+  .app-toast {
+    position: absolute;
+    right: -14px;
+    bottom: 34px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 13px;
+    border-radius: 13px;
+    background: rgba(16, 19, 26, 0.9);
+    border: 1px solid rgba(255,255,255,0.16);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), 0 18px 40px rgba(0,0,0,0.55);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    font-size: 10.5px;
+  }
+  .app-toast svg { width: 22px; height: 22px; border-radius: 6px; }
+  .app-toast b { display: block; font-size: 10.5px; }
+  .app-toast span { color: var(--muted); font-size: 9.5px; }
+
+  /* ---------- strip ---------- */
+  .strip { padding: 16px 0 8px; }
+  .strip-inner {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 10px;
+    padding: 12px 18px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(255,255,255,0.03);
+  }
+  .pill { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; padding: 5px 12px; border-radius: 999px; }
+  .pill i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); opacity: 0.85; }
+
+  /* ---------- sections ---------- */
+  section.block { padding: 86px 0 10px; }
+  .sec-head { max-width: 720px; margin-bottom: 34px; }
+  .sec-kicker { font-size: 11.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim); margin-bottom: 12px; }
+  h2 { font-size: clamp(28px, 3.6vw, 42px); line-height: 1.08; letter-spacing: -0.03em; margin: 0 0 14px; font-weight: 700; }
+  .sec-head p { color: var(--muted); font-size: 15.5px; margin: 0; max-width: 60ch; }
+
+  .feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .feature {
+    padding: 24px 22px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: transform .22s, border-color .22s, background .22s;
+  }
+  .feature:hover { transform: translateY(-3px); border-color: var(--line-strong); background: linear-gradient(180deg, rgba(255,255,255,0.085), rgba(255,255,255,0.03)); }
+  .f-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0.04));
+    border: 1px solid rgba(255,255,255,0.16);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.2);
+    margin-bottom: 4px;
+  }
+  .f-icon svg { width: 20px; height: 20px; stroke: var(--accent); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .feature h3 { margin: 0; font-size: 17px; letter-spacing: -0.01em; }
+  .feature p { margin: 0; color: var(--muted); font-size: 13.5px; }
+
+  /* ---------- themes ---------- */
+  .themes-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .theme-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    border-radius: 18px;
+    border: 1px solid var(--line);
+    background: rgba(255,255,255,0.03);
+    transition: transform .2s, border-color .2s, background .2s;
+  }
+  .theme-card:hover { transform: translateY(-2px); border-color: var(--line-strong); background: rgba(255,255,255,0.06); }
+  .swatch {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    flex: none;
+    border: 1px solid rgba(255,255,255,0.18);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 8px 18px rgba(0,0,0,0.35);
+    position: relative;
+    overflow: hidden;
+  }
+  .swatch::after {
+    content: "";
+    position: absolute;
+    inset: 9px;
+    border-radius: 7px;
+    background: linear-gradient(135deg, rgba(255,255,255,0.34), rgba(255,255,255,0.04));
+    border: 1px solid rgba(255,255,255,0.22);
+  }
+  .theme-card b { display: block; font-size: 14px; }
+  .theme-card span { color: var(--dim); font-size: 12px; }
+  .theme-note { color: var(--dim); font-size: 13px; margin-top: 16px; }
+
+  /* ---------- chain ---------- */
+  .chain { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  .step { padding: 20px 18px; position: relative; }
+  .step .num { font-size: 11px; letter-spacing: 0.14em; color: var(--dim); margin-bottom: 10px; }
+  .step h3 { margin: 0 0 6px; font-size: 15px; }
+  .step p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .step code { font-family: "Cascadia Code", Consolas, monospace; font-size: 11.5px; background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 5px; color: var(--accent); }
+
+  /* ---------- download ---------- */
+  .download-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 34px;
+    padding: 36px;
+    border-radius: 28px;
+  }
+  .download-panel h2 { margin-bottom: 12px; }
+  .download-panel p { color: var(--muted); font-size: 14.5px; margin: 0 0 22px; }
+  .dl-list { list-style: none; padding: 0; margin: 0 0 24px; display: flex; flex-direction: column; gap: 10px; }
+  .dl-list li { display: flex; gap: 10px; align-items: flex-start; color: var(--muted); font-size: 13.5px; }
+  .dl-list li svg { width: 17px; height: 17px; flex: none; margin-top: 2px; stroke: var(--accent); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .code-card { background: rgba(5, 7, 10, 0.72); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; margin-top: 12px; }
+  .code-card .cap { font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); margin-bottom: 10px; }
+  .code-card pre { margin: 0; overflow-x: auto; font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; line-height: 1.7; color: #dbe2ec; }
+  .code-card pre span { color: var(--dim); }
+  .dl-side { display: flex; flex-direction: column; gap: 12px; }
+  .dl-side .glass { padding: 18px 20px; border-radius: 18px; }
+  .dl-side h4 { margin: 0 0 4px; font-size: 14px; }
+  .dl-side p { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .dl-side .row { display: flex; align-items: center; gap: 12px; }
+  .dl-side .badge {
+    width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+    background: rgba(255,255,255,0.08); border: 1px solid var(--line); font-size: 12px; font-weight: 700; flex: none;
+  }
+
+  /* ---------- privacy ---------- */
+  .privacy-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .privacy { padding: 24px 22px; }
+  .privacy h3 { margin: 0 0 8px; font-size: 16px; display: flex; align-items: center; gap: 9px; }
+  .privacy h3 svg { width: 18px; height: 18px; stroke: var(--accent); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .privacy p { margin: 0; color: var(--muted); font-size: 13.5px; }
+  .privacy code { font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; background: rgba(255,255,255,0.07); padding: 1px 5px; border-radius: 5px; color: #e6ebf2; }
+
+  /* ---------- footer ---------- */
+  footer { margin-top: 90px; border-top: 1px solid var(--line); background: rgba(5,7,10,0.6); }
+  .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; padding: 26px 0 30px; color: var(--dim); font-size: 12.5px; }
+  .foot-left { display: flex; align-items: center; gap: 12px; }
+  .foot-left svg { width: 24px; height: 24px; border-radius: 7px; opacity: 0.9; }
+  .foot-links { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+  .foot-links a:hover { color: var(--text); }
+  .foot-note { width: 100%; color: var(--dim); font-size: 11.5px; opacity: 0.85; }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 1040px) {
+    .hero-grid { grid-template-columns: 1fr; gap: 46px; }
+    .app { margin: 0 auto; }
+    .app-toast { right: 4px; }
+    .feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .themes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .chain { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .download-panel { grid-template-columns: 1fr; }
+    .privacy-grid { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 780px) {
+    .nav-links { display: none; }
+    .nav-actions { margin-left: auto; }
+    .nav { gap: 8px; padding: 8px 10px 8px 14px; }
+    .brand small { display: none; }
+    .hero { padding-top: 46px; }
+    .strip-inner { border-radius: 22px; }
+    .feature-grid, .themes-grid, .privacy-grid, .chain { grid-template-columns: 1fr; }
+    .app { grid-template-columns: 96px 1fr; font-size: 8px; }
+    .app-toast { display: none; }
+    .download-panel { padding: 24px; }
+    .nav .btn-download span.lang-de, .nav .btn-download span.lang-en { display: inline !important; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+<div class="ambient" aria-hidden="true"></div>
+
+<header class="nav-shell">
+  <div class="wrap">
+    <nav class="nav" aria-label="Main">
+      <a class="brand" href="#top" aria-label="kevin hop">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#eef2f7"/><rect x="22" y="17" width="15" height="66" fill="#0a0d12"/><path d="M34 52 L75 19 M48 45 L82 82" stroke="#0a0d12" stroke-width="15" fill="none"/></svg>
+        <span>kevin <b>hop</b></span>
+        <small>v1.0.3</small>
+      </a>
+      <div class="nav-links">
+        <a href="#features"><span class="lang-de">Funktionen</span><span class="lang-en">Features</span></a>
+        <a href="#themes"><span class="lang-de">Designs</span><span class="lang-en">Themes</span></a>
+        <a href="#how"><span class="lang-de">Ablauf</span><span class="lang-en">How it works</span></a>
+        <a href="#download"><span class="lang-de">Download</span><span class="lang-en">Download</span></a>
+        <a href="https://github.com/kevindepro10-cool/kevin-hop" target="_blank" rel="noopener">GitHub</a>
+      </div>
+      <div class="nav-actions">
+        <button class="lang-btn" id="langBtn" type="button" aria-label="Sprache wechseln">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 4 5.6 4 9s-1.4 6.5-4 9c-2.6-2.5-4-5.6-4-9s1.4-6.5 4-9z"/></svg>
+          <span id="langLabel">EN</span>
+        </button>
+        <a class="btn btn-primary btn-sm btn-download" href="https://github.com/kevindepro10-cool/kevin-hop/releases/latest" target="_blank" rel="noopener">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16"/></svg>
+          <span class="lang-de">Herunterladen</span><span class="lang-en">Download</span>
+        </a>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ================= HERO ================= -->
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <div class="kicker"><i></i> <span class="lang-de">Liquid Glass · OpenCode Autopilot</span><span class="lang-en">Liquid Glass · OpenCode Autopilot</span></div>
+        <h1>
+          <span class="lang-de">OpenCode, das nie am <em>Limit</em> stehen bleibt.</span>
+          <span class="lang-en">OpenCode that never stalls at the <em>limit</em>.</span>
+        </h1>
+        <p class="lead">
+          <span class="lang-de">kevin hop beobachtet das OpenCode-Log, erkennt das Free-Limit, holt per Cloudflare WARP eine frische IP, entfernt das Limit-Banner, komprimiert den Chat mit <code>/compact</code> und tippt <code>weiter</code> — damit derselbe Chat einfach weiterläuft.</span>
+          <span class="lang-en">kevin hop watches the OpenCode log, spots the free limit, gets a fresh IP through Cloudflare WARP, clears the limit banner, compacts the chat with <code>/compact</code> and types <code>weiter</code> — so the same chat just keeps going.</span>
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="https://github.com/kevindepro10-cool/kevin-hop/releases/latest" target="_blank" rel="noopener">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16"/></svg>
+            <span class="lang-de">Für Windows herunterladen</span><span class="lang-en">Download for Windows</span>
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/kevindepro10-cool/kevin-hop" target="_blank" rel="noopener">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.09.68-.22.68-.49v-1.7c-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.63.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.57 2.34 1.12 2.91.86.09-.66.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05a9.36 9.36 0 015 0c1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.8-4.57 5.06.36.32.68.94.68 1.9v2.81c0 .27.18.59.69.49A10.26 10.26 0 0022 12.25C22 6.58 17.52 2 12 2z"/></svg>
+            <span class="lang-de">Quellcode ansehen</span><span class="lang-en">View source</span>
+          </a>
+        </div>
+        <div class="meta-row">
+          <span><span class="lang-de">Version 1.0.3</span><span class="lang-en">Version 1.0.3</span></span>
+          <i></i>
+          <span><span class="lang-de">Windows 10 / 11</span><span class="lang-en">Windows 10 / 11</span></span>
+          <i></i>
+          <span><span class="lang-de">Open Source · MIT</span><span class="lang-en">Open source · MIT</span></span>
+          <i></i>
+          <span><span class="lang-de">Keine Telemetrie</span><span class="lang-en">No telemetry</span></span>
+        </div>
+      </div>
+
+      <div class="mock-stage" aria-hidden="true">
+        <div class="app">
+          <div class="app-side">
+            <div class="app-brand">
+              <svg viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#eef2f7"/><rect x="22" y="17" width="15" height="66" fill="#0a0d12"/><path d="M34 52 L75 19 M48 45 L82 82" stroke="#0a0d12" stroke-width="15" fill="none"/></svg>
+              <b><span>kevin</span> hop</b>
+              <small>v1.0.3</small>
+            </div>
+            <div class="app-label">WORKSPACE</div>
+            <div class="app-nav">
+              <div class="on"><i></i> Simple</div>
+              <div><i></i> Advanced</div>
+              <div><i></i> Ranking</div>
+              <div><i></i> Styles</div>
+            </div>
+            <div class="app-label">QUICK ACTIONS</div>
+            <div class="app-nav">
+              <div><i></i> Theme</div>
+              <div><i></i> Refresh</div>
+              <div><i></i> Report</div>
+            </div>
+            <div class="app-protect">
+              <div class="row"><span>Protection</span><span class="toggle"></span></div>
+              <div class="status"><i></i> Connected</div>
+            </div>
+          </div>
+          <div class="app-main">
+            <div class="app-top"><span>kevin hop · <b>Overview</b></span><span>— □ ×</span></div>
+            <div class="app-bento">
+              <div class="app-card">
+                <div class="cap">OpenCode Status</div>
+                <div class="big">Working, protected</div>
+                <div class="sub">WARP · OpenCode only. Fresh address, banner cleared, chat compacted.</div>
+                <div class="chip">WARP connected</div>
+                <div class="grid2">
+                  <div class="mini"><span>Your IP</span><b>fresh</b></div>
+                  <div class="mini"><span>New IPs</span><b>ready</b></div>
+                </div>
+              </div>
+              <div class="app-card">
+                <div class="cap">Token Usage</div>
+                <div class="kv"><span>Context</span><b>64%</b></div>
+                <div class="bar"><i></i></div>
+                <div class="kv" style="margin-top:6px"><span>Compacts at</span><b>170k</b></div>
+                <div class="bar"><i style="width:82%"></i></div>
+                <div class="sub" style="margin-top:auto">Auto-compress armed</div>
+              </div>
+            </div>
+            <div class="app-actions">
+              <div class="app-action primary"><i></i> Launch Desktop</div>
+              <div class="app-action"><i></i> New IP</div>
+              <div class="app-action"><i></i> TURBO</div>
+            </div>
+          </div>
+        </div>
+        <div class="app-toast">
+          <svg viewBox="0 0 100 100"><rect width="100" height="100" rx="24" fill="#eef2f7"/><rect x="22" y="17" width="15" height="66" fill="#0a0d12"/><path d="M34 52 L75 19 M48 45 L82 82" stroke="#0a0d12" stroke-width="15" fill="none"/></svg>
+          <div>
+            <b>kevin hop</b>
+            <span><span class="lang-de">Neue IP aktiv · Chat läuft weiter</span><span class="lang-en">New IP active · chat continues</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= STRIP ================= -->
+  <section class="strip">
+    <div class="wrap">
+      <div class="strip-inner">
+        <span class="pill"><i></i><span class="lang-de">Automatischer WARP-Hop</span><span class="lang-en">Automatic WARP hop</span></span>
+        <span class="pill"><i></i><span class="lang-de">9 Themes + eigene Styles</span><span class="lang-en">9 themes + custom styles</span></span>
+        <span class="pill"><i></i><span class="lang-de">Native Windows-Toasts</span><span class="lang-en">Native Windows toasts</span></span>
+        <span class="pill"><i></i><span class="lang-de">Installer &amp; Auto-Update</span><span class="lang-en">Installer &amp; auto-update</span></span>
+        <span class="pill"><i></i><span class="lang-de">Lokal &amp; privat</span><span class="lang-en">Local &amp; private</span></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= FEATURES ================= -->
+  <section class="block" id="features">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-kicker">01 — <span class="lang-de">Funktionen</span><span class="lang-en">Features</span></div>
+        <h2><span class="lang-de">Alles, was zwischen Limit und <em>weiter</em> passiert.</span><span class="lang-en">Everything between the limit and <em>weiter</em>.</span></h2>
+        <p><span class="lang-de">Ein schlanker Windows-Client für deinen OpenCode-Alltag: echte WARP-Hops, echte lokale Daten, ehrliche Statusanzeigen — und eine Oberfläche, die sich wie ein Stück Hardware anfühlt.</span><span class="lang-en">A focused Windows client for your daily OpenCode flow: real WARP hops, real local data, honest status — wrapped in an interface that feels like a piece of hardware.</span></p>
+      </div>
+      <div class="feature-grid">
+        <article class="glass feature">
+          <div class="f-icon"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/><path d="M17 15l3 3-3 3M20 18h-7"/></svg></div>
+          <h3><span class="lang-de">Auto-Hop bei Limit</span><span class="lang-en">Auto-hop on limit</span></h3>
+          <p><span class="lang-de">Überwacht die neuesten OpenCode-Logs auf Limit-Signaturen, rotiert die WARP-IP, prüft den Egress und startet OpenCode neu, damit das Banner verschwindet.</span><span class="lang-en">Watches the newest OpenCode logs for limit signatures, rotates the WARP IP, verifies egress and relaunches OpenCode so the banner disappears.</span></p>
+        </article>
+        <article class="glass feature">
+          <div class="f-icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><path d="M16 16l2.5 2.5L21 16"/></svg></div>
+          <h3><span class="lang-de">Komprimieren &amp; weiter</span><span class="lang-en">Compress &amp; continue</span></h3>
+          <p><span class="lang-de">Tippt <code>/compact</code> in den Chat, wartet kurz und schickt <code>weiter</code> — der gleiche Chat läuft ohne manuelles Nachhelfen weiter.</span><span class="lang-en">Types <code>/compact</code> into the chat, waits, then sends <code>weiter</code> — the same chat keeps going without manual nudging.</span></p>
+        </article>
+        <article class="glass feature">
+          <div class="f-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="3"/><path d="M8 20h8M12 18v2M7 9h4M7 12h7"/></svg></div>
+          <h3><span class="lang-de">Liquid Glass UI</span><span class="lang-en">Liquid Glass UI</span></h3>
+          <p><span class="lang-de">Orbit-Deck-Layout mit gefrosteter Sidebar, Bento-Karten, 9 Paletten und einem Styles-Tab mit Farbpad (SV, Hue, Hex) für eigene Glass- oder Solid-Styles.</span><span class="lang-en">Orbit Deck layout with frosted sidebar, bento cards, 9 palettes and a Styles tab with colour pad (SV, hue, hex) for custom glass or solid styles.</span></p>
+        </article>
+        <article class="glass feature">
+          <div class="f-icon"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9z"/><path d="M10 21h4"/></svg></div>
+          <h3><span class="lang-de">Native Benachrichtigungen</span><span class="lang-en">Native notifications</span></h3>
+          <p><span class="lang-de">Windows-Toasts unten rechts bei neuen IPs, Problemen, Update-Hinweisen und im Settings-Test — keine In-App-Push-Karten, die das Layout stören.</span><span class="lang-en">Windows toasts bottom-right for new IPs, problems, update notices and the settings test — no in-app push cards cluttering the layout.</span></p>
+        </article>
+        <article class="glass feature">
+          <div class="f-icon"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16"/></svg></div>
+          <h3><span class="lang-de">Installer &amp; Auto-Update</span><span class="lang-en">Installer &amp; auto-update</span></h3>
+          <p><span class="lang-de">Setup im kevin-hop-Design mit Desktop- und Startmenü-Verknüpfung, sauberem Uninstaller und Update-Sucher: prüft GitHub Releases beim Start und alle 5 Minuten, fragt vor der Installation.</span><span class="lang-en">Setup in the kevin hop style with desktop and Start Menu shortcuts, clean uninstaller and update checker: looks at GitHub Releases at startup and every 5 minutes, asks before installing.</span></p>
+        </article>
+        <article class="glass feature">
+          <div class="f-icon"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.4-2.9 7.8-7 9-4.1-1.2-7-4.6-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
+          <h3><span class="lang-de">Lokal &amp; privat</span><span class="lang-en">Local &amp; private</span></h3>
+          <p><span class="lang-de">Alle Einstellungen bleiben unter <code>%APPDATA%\openhop\</code>, die OpenCode-Datenbank wird nur lesend gelesen, Reports bleiben lokal. Keine Telemetrie, keine Cloud, kein Upload.</span><span class="lang-en">All settings stay under <code>%APPDATA%\openhop\</code>, the OpenCode database is read-only, reports stay local. No telemetry, no cloud, no uploads.</span></p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= THEMES ================= -->
+  <section class="block" id="themes">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-kicker">02 — <span class="lang-de">Designs</span><span class="lang-en">Themes</span></div>
+        <h2><span class="lang-de">Schwarz, Weiß, Silber — oder <em>deine Farbe</em>.</span><span class="lang-en">Black, white, silver — or <em>your colour</em>.</span></h2>
+        <p><span class="lang-de">Standard ist Liquid Glass: gefrostete Panels, spekulare Kanten und driftendes monochromes Licht. Acht weitere Paletten sind eingebaut, eigene Styles speicherst du direkt in der App.</span><span class="lang-en">The default is Liquid Glass: frosted panes, specular edges and drifting monochrome light. Eight more palettes are built in, and you can save your own styles right in the app.</span></p>
+      </div>
+      <div class="themes-grid">
+        <div class="theme-card"><div class="swatch" style="background:linear-gradient(135deg,#1a1d24,#07090d)"></div><div><b>Liquid Glass</b><span><span class="lang-de">Standard · frosted monochrom</span><span class="lang-en">Default · frosted monochrome</span></span></div></div>
+        <div class="theme-card"><div class="swatch" style="background:linear-gradient(135deg,#f2a33a,#3a2410)"></div><div><b>Amber</b><span><span class="lang-de">OpenCode-Klassiker</span><span class="lang-en">OpenCode classic</span></span></div></div>
+        <div class="theme-card"><div class="swatch" style="background:linear-gradient(135deg,#5b8cff,#101a33)"></div><div><b>Midnight</b><span><span class="lang-de">Blau auf tiefem Navy</span><span class="lang-en">Blue on deep navy</span></span></div></div>
+        <div class="theme-card"><div class="swatch" style="background:linear-gradient(135deg,#2dd4bf,#0b2a2e)"></div><div><b>Ocean</b><span><span class="lang-de">Cyan auf dunklem Meer</span><span class="lang-en">Cyan on dark sea</span></span></div></div>
+        <div class="theme-card"><div class="swatch" style="background:linear-gradient(135deg,#34d399,#0d2b1e)"></div><div><b>Emerald</b><span><span class="lang-de">Grün auf dunklem Wald</span><span class="lang-en">Green on dark forest</span></span></div></div>
+        <div class="theme-card"><div class="swatch" style="background:linear-gradient(135deg,#a78bfa,#24143d)"></div><div><b>Violet</b><span><span class="lang-de">Violett auf dunklem Pflaume</span><span class="lang-en">Violet on dark plum</span></span></div></div>
+        <div class="theme-card"><div class="swatch" style="background:linear-gradient(135deg,#f472b6,#35131f)"></div><div><b>Rose</b><span><span class="lang-de">Pink auf dunklem Wein</span><span class="lang-en">Pink on dark wine</span></span></div></div>
+        <div class="theme-card"><div class="swatch" style="background:linear-gradient(135deg,#f87171,#331414)"></div><div><b>Crimson</b><span><span class="lang-de">Rot auf dunklem Anthrazit</span><span class="lang-en">Red on dark charcoal</span></span></div></div>
+        <div class="theme-card"><div class="swatch" style="background:linear-gradient(135deg,#cbd5e1,#1f232b)"></div><div><b>Graphite</b><span><span class="lang-de">Silber auf Graphit</span><span class="lang-en">Silver on graphite</span></span></div></div>
+      </div>
+      <p class="theme-note"><span class="lang-de">Eigene Styles: Farbpad mit Accent-, Highlight- und Background-Slot, Hue-Slider, Hex-Feld und nativer Farbpicker, bis zu 24 eigene Styles.</span><span class="lang-en">Custom styles: colour pad with accent, highlight and background slots, hue slider, hex field and native colour picker, up to 24 custom styles.</span></p>
+    </div>
+  </section>
+
+  <!-- ================= HOW IT WORKS ================= -->
+  <section class="block" id="how">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-kicker">03 — <span class="lang-de">Ablauf</span><span class="lang-en">How it works</span></div>
+        <h2><span class="lang-de">Fünf Schritte, ein <em>weiter</em>.</span><span class="lang-en">Five steps, one <em>weiter</em>.</span></h2>
+      </div>
+      <div class="chain">
+        <div class="glass step">
+          <div class="num">01</div>
+          <h3><span class="lang-de">Limit erkannt</span><span class="lang-en">Limit spotted</span></h3>
+          <p><span class="lang-de">Der Tailer liest das neueste OpenCode-Log und matcht die Limit-Signatur.</span><span class="lang-en">The tailer reads the newest OpenCode log and matches the limit signature.</span></p>
+        </div>
+        <div class="glass step">
+          <div class="num">02</div>
+          <h3><span class="lang-de">WARP-Hop</span><span class="lang-en">WARP hop</span></h3>
+          <p><span class="lang-de"><code>warp-cli disconnect</code> → <code>connect</code>, warten bis „Connected“ steht.</span><span class="lang-en"><code>warp-cli disconnect</code> → <code>connect</code>, wait for “Connected”.</span></p>
+        </div>
+        <div class="glass step">
+          <div class="num">03</div>
+          <h3><span class="lang-de">Egress prüfen</span><span class="lang-en">Verify egress</span></h3>
+          <p><span class="lang-de">IP-Check über den lokalen Proxy; bei gleicher IP folgen neue Versuche.</span><span class="lang-en">IP check through the local proxy; same IP triggers retries.</span></p>
+        </div>
+        <div class="glass step">
+          <div class="num">04</div>
+          <h3><span class="lang-de">Banner weg</span><span class="lang-en">Banner cleared</span></h3>
+          <p><span class="lang-de">OpenCode wird beendet und neu gestartet — das Limit-Banner verschwindet.</span><span class="lang-en">OpenCode is closed and relaunched — the limit banner disappears.</span></p>
+        </div>
+        <div class="glass step">
+          <div class="num">05</div>
+          <h3><span class="lang-de">Chat läuft</span><span class="lang-en">Chat continues</span></h3>
+          <p><span class="lang-de"><code>/compact</code> wird getippt, danach <code>weiter</code> — der Chat geht weiter.</span><span class="lang-en"><code>/compact</code> is typed, then <code>weiter</code> — the chat keeps going.</span></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= DOWNLOAD ================= -->
+  <section class="block" id="download">
+    <div class="wrap">
+      <div class="glass download-panel">
+        <div>
+          <div class="sec-kicker">04 — Download</div>
+          <h2><span class="lang-de">Installieren und <em>laufen lassen</em>.</span><span class="lang-en">Install and let it <em>run</em>.</span></h2>
+          <p><span class="lang-de">Der Installer bringt alles mit: Setup-Fenster im kevin-hop-Stil, Verknüpfungen, Uninstaller und den eingebauten Update-Sucher. Die App veröffentlicht nur den Installer als Release-Asset — der komplette Quellcode liegt offen im Repository.</span><span class="lang-en">The installer ships everything: a setup window in the kevin hop style, shortcuts, uninstaller and the built-in update checker. Only the installer is published as a release asset — the complete source code lives openly in the repository.</span></p>
+          <ul class="dl-list">
+            <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span><span class="lang-de">Windows 10 / 11 · Installer <code>kevin-hop-setup-1.0.3.exe</code></span><span class="lang-en">Windows 10 / 11 · installer <code>kevin-hop-setup-1.0.3.exe</code></span></span></li>
+            <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span><span class="lang-de">Installiert nach <code>%LOCALAPPDATA%\Programs\kevin-hop</code></span><span class="lang-en">Installs to <code>%LOCALAPPDATA%\Programs\kevin-hop</code></span></span></li>
+            <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span><span class="lang-de">Auto-Update über GitHub Releases, mit Rückfrage vor der Installation</span><span class="lang-en">Auto-update via GitHub Releases, with a confirmation prompt before installing</span></span></li>
+            <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg><span><span class="lang-de">Kein Konto, kein Tracking, keine mitgelieferten Zugangsdaten</span><span class="lang-en">No account, no tracking, no bundled credentials</span></span></li>
+          </ul>
+          <div class="hero-cta" style="margin-bottom:0">
+            <a class="btn btn-primary" href="https://github.com/kevindepro10-cool/kevin-hop/releases/latest" target="_blank" rel="noopener">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 20h16"/></svg>
+              <span class="lang-de">Neuestes Release öffnen</span><span class="lang-en">Open latest release</span>
+            </a>
+            <a class="btn btn-ghost" href="https://github.com/kevindepro10-cool/kevin-hop" target="_blank" rel="noopener"><span class="lang-de">Repository</span><span class="lang-en">Repository</span></a>
+          </div>
+        </div>
+        <div class="dl-side">
+          <div class="glass">
+            <div class="row">
+              <div class="badge">1</div>
+              <div>
+                <h4><span class="lang-de">Setup herunterladen &amp; starten</span><span class="lang-en">Download &amp; run setup</span></h4>
+                <p><span class="lang-de">Installer öffnen, Zielordner wählen, auf „Installieren“ klicken.</span><span class="lang-en">Open the installer, pick a folder, click “Install”.</span></p>
+              </div>
+            </div>
+          </div>
+          <div class="glass">
+            <div class="row">
+              <div class="badge">2</div>
+              <div>
+                <h4><span class="lang-de">OpenCode weiterlaufen lassen</span><span class="lang-en">Keep OpenCode running</span></h4>
+                <p><span class="lang-de">kevin hop übernimmt, wenn das Free-Limit auftaucht.</span><span class="lang-en">kevin hop takes over when the free limit shows up.</span></p>
+              </div>
+            </div>
+          </div>
+          <div class="code-card">
+            <div class="cap"><span class="lang-de">Aus dem Quellcode starten</span><span class="lang-en">Run from source</span></div>
+            <pre><span>#</span> git clone https://github.com/kevindepro10-cool/kevin-hop.git
+<span>#</span> cd kevin-hop
+python run.py
+
+<span>#</span> build the Windows exe + installer
+powershell -File .\build.ps1
+powershell -File .\build_installer.ps1</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PRIVACY ================= -->
+  <section class="block" id="privacy">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="sec-kicker">05 — <span class="lang-de">Offen &amp; privat</span><span class="lang-en">Open &amp; private</span></div>
+        <h2><span class="lang-de">Kompletter Code, <em>keine</em> persönlichen Daten.</span><span class="lang-en">Full source, <em>zero</em> personal data.</span></h2>
+      </div>
+      <div class="privacy-grid">
+        <div class="glass privacy">
+          <h3><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13 5l-2 14"/></svg><span class="lang-de">Offener Quellcode</span><span class="lang-en">Open source</span></h3>
+          <p><span class="lang-de">Das Repository enthält die komplette App, den Installer, die Build-Skripte und diese Webseite — unter MIT-Lizenz.</span><span class="lang-en">The repository contains the complete app, the installer, the build scripts and this website — under the MIT licence.</span></p>
+        </div>
+        <div class="glass privacy">
+          <h3><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.4-2.9 7.8-7 9-4.1-1.2-7-4.6-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg><span class="lang-de">Deine Daten bleiben bei dir</span><span class="lang-en">Your data stays with you</span></h3>
+          <p><span class="lang-de">Keine Einstellungen, Logs, Reports, Zugangsdaten oder Nutzungsdaten im Repository oder in Releases. Alles Laufzeit-Zeug liegt lokal unter <code>%APPDATA%\openhop\</code>.</span><span class="lang-en">No settings, logs, reports, credentials or usage data in the repository or releases. Everything at runtime lives locally under <code>%APPDATA%\openhop\</code>.</span></p>
+        </div>
+        <div class="glass privacy">
+          <h3><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 4 5.6 4 9s-1.4 6.5-4 9c-2.6-2.5-4-5.6-4-9s1.4-6.5 4-9z"/></svg><span class="lang-de">Nur ein Netzwerkziel</span><span class="lang-en">One network destination</span></h3>
+          <p><span class="lang-de">Die App kontaktiert nur GitHub Releases für Updates; der Rest läuft lokal über WARP und den OpenCode-Datenbank-Reader. Kein Telemetrie-Endpunkt, kein eigener Server.</span><span class="lang-en">The app only contacts GitHub Releases for updates; everything else runs locally through WARP and the OpenCode database reader. No telemetry endpoint, no own server.</span></p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div class="foot-left">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#eef2f7"/><rect x="22" y="17" width="15" height="66" fill="#0a0d12"/><path d="M34 52 L75 19 M48 45 L82 82" stroke="#0a0d12" stroke-width="15" fill="none"/></svg>
+      <span>kevin hop 1.0.3 · MIT</span>
+    </div>
+    <div class="foot-links">
+      <a href="https://github.com/kevindepro10-cool/kevin-hop" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/kevindepro10-cool/kevin-hop/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/kevindepro10-cool/kevin-hop/blob/main/README.md" target="_blank" rel="noopener">Docs</a>
+      <a href="https://github.com/kevindepro10-cool/kevin-hop/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+    </div>
+    <div class="foot-note">
+      <span class="lang-de">UI-Basis: openhop 4.1.0 (MIT, © 2026 Avatar / ShadowySphinx). kevin hop ist ein eigenständiger Build mit eigenem Orbit-Deck-Layout, Themes und Updater.</span>
+      <span class="lang-en">UI base: openhop 4.1.0 (MIT, © 2026 Avatar / ShadowySphinx). kevin hop is an independent build with its own Orbit Deck layout, themes and updater.</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+  (function () {
+    "use strict";
+    var root = document.documentElement;
+    var btn = document.getElementById("langBtn");
+    var label = document.getElementById("langLabel");
+    function apply(lang) {
+      root.setAttribute("data-lang", lang);
+      root.setAttribute("lang", lang);
+      if (label) label.textContent = lang === "de" ? "EN" : "DE";
+      try { localStorage.setItem("kh.site.lang", lang); } catch (e) {}
+    }
+    var saved = null;
+    try { saved = localStorage.getItem("kh.site.lang"); } catch (e) {}
+    if (saved === "de" || saved === "en") {
+      apply(saved);
+    } else {
+      var nav = (navigator.language || "de").toLowerCase();
+      apply(nav.indexOf("de") === 0 ? "de" : "en");
+    }
+    if (btn) {
+      btn.addEventListener("click", function () {
+        apply(root.getAttribute("data-lang") === "de" ? "en" : "de");
+      });
+    }
+  })();
+</script>
+</body>
+</html>

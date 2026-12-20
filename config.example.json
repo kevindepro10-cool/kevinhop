@@ -1,0 +1,54 @@
+{
+  "warp": {
+    "cli": "",
+    "proxy_port": 40000,
+    "prefer_proxy_mode": true,
+    "connect_timeout": 45,
+    "hop_cooldown": 20,
+    "verify_attempts": 3,
+    "verify_delay": 3.0
+  },
+  "opencode": {
+    "command": "opencode",
+    "window_title": "OpenCode",
+    "log_dirs": [
+      "~/.local/share/opencode/log",
+      "~/.opencode/log",
+      "~/.cache/opencode/log",
+      "%LOCALAPPDATA%/opencode/log",
+      "%APPDATA%/opencode/log"
+    ],
+    "launch_env_proxy": true
+  },
+  "watcher": {
+    "poll_interval": 0.5,
+    "debounce": 12.0,
+    "patterns": [
+      "free limit",
+      "limit reached",
+      "usage limit",
+      "quota exceeded",
+      "rate limit",
+      "too many requests"
+    ]
+  },
+  "sender": {
+    "method": "keys",
+    "text": "continue",
+    "api_url": "",
+    "api_payload": {},
+    "api_timeout": 15
+  },
+  "compress": {
+    "command": "/compact",
+    "auto_continue": true,
+    "continue_text": "weiter",
+    "post_delay": 6.0,
+    "restart_desktop": true,
+    "desktop_exe": "OpenCode.exe"
+  },
+  "tokens": {
+    "context_limit": 200000,
+    "compact_at": 170000
+  }
+}

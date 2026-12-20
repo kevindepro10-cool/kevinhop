@@ -1,0 +1,26 @@
+# build artifacts
+build/
+dist/
+*.spec
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# local runtime data, settings and secrets (never publish)
+config.json
+webui_state.json
+app_settings.json
+theme.json
+*.log
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+reports/
+kevinhop_wireguard/
+venv/
+.venv/
