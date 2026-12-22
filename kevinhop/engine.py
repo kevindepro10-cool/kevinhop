@@ -10,7 +10,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import config, doctor, logwatch, sender, theme, tokens, warp
+from . import config, doctor, logwatch, plan, sender, theme, tokens, warp
 
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 CREATE_NEW_CONSOLE = 0x00000010 if os.name == "nt" else 0
@@ -101,6 +101,27 @@ def opencode_env(cfg: dict, warp_obj) -> dict:
     return env
 
 
+_LIMIT_STATUSES = (
+    "free limit reached",
+    "go usage limit reached",
+    "rate limited",
+    "quota reached",
+    "limit reached",
+)
+
+
+def _limit_status(kind: str) -> tuple[str, str]:
+    if kind == "free_limit":
+        return "free limit reached", "warn"
+    if kind == "go_usage":
+        return "go usage limit reached", "warn"
+    if kind == "rate_limit":
+        return "rate limited", "warn"
+    if kind == "quota":
+        return "quota reached", "warn"
+    return "limit reached", "warn"
+
+
 class Engine:
     def __init__(self, cfg: dict):
         self.cfg = cfg
@@ -111,6 +132,7 @@ class Engine:
             cfg["tokens"].get("context_limit", 200_000),
             cfg["tokens"].get("compact_at", 170_000),
         )
+        self.plan = plan.PlanManager(cfg)
         self.tailer = logwatch.Tailer(
             on_match=self._on_match,
             on_line=self._on_line,
@@ -122,13 +144,15 @@ class Engine:
         self._stop = threading.Event()
         self._hop_guard = threading.Lock()
         self._last_hop = 0.0
+        self._last_limit_kind = ""
+        self._last_limit_at = 0.0
         self.running = False
         self.status = "bereit"
         self.level = "idle"
         self.address = "-"
         self.warp_state = "unknown"
         self.hops = 0
-        self.banner_on = bool(cfg["compress"].get("restart_desktop", True))
+        self.banner_on = False  # automatic banner removal/restart on limits is off
         self.lines: collections.deque[str] = collections.deque(maxlen=400)
 
     # ---- reporting -----------------------------------------------------
@@ -142,7 +166,15 @@ class Engine:
         self.tokens.observe(line)
 
     def snapshot(self) -> dict:
+        plan_state = self.plan.state()
         with self.lock:
+            if (
+                not plan_state.get("limit_active")
+                and self.level == "warn"
+                and self.status in _LIMIT_STATUSES
+            ):
+                self.status = "beobachtet" if self.running else "bereit"
+                self.level = "ok" if self.running else "idle"
             return {
                 "status": self.status,
                 "level": self.level,
@@ -152,6 +184,7 @@ class Engine:
                 "banner": self.banner_on,
                 "running": self.running,
                 "tokens": self.tokens.state(),
+                "plan": plan_state,
                 "lines": list(self.lines),
                 "log": self._log_name(),
                 "c1": self.theme.c1,
@@ -209,6 +242,7 @@ class Engine:
         return self.running
 
     def _loop(self) -> None:
+        threading.Thread(target=self.plan.refresh, name="plan-refresh", daemon=True).start()
         self.warp_state = self.warp.status() if self.warp.available() else "missing"
         self.note(f"warp {self.warp_state}")
         if self.warp.available() and warp.port_open(self.warp.proxy_port):
@@ -224,43 +258,43 @@ class Engine:
         self.tailer.run()
         self._set("gestoppt", "idle")
 
-    # ---- the chain -----------------------------------------------------
+    # ---- limit handling (honest: observe, explain, notify; no auto hop) --
     def _on_match(self, line: str) -> None:
-        cooldown = float(self.cfg["warp"].get("hop_cooldown", 20))
-        now = time.monotonic()
-        if now - self._last_hop < cooldown:
-            self.note("limit erneut gesehen, cooldown läuft")
+        kind = plan.classify_limit_line(line)
+        if not kind:
             return
-        self._last_hop = now
-        self.note(f"limit erkannt: {line.strip()[:150]}")
-        threading.Thread(target=self._chain, name="hop-chain", daemon=True).start()
+        debounce = float(self.cfg.get("watcher", {}).get("debounce", 12.0) or 12.0)
+        now = time.monotonic()
+        with self.lock:
+            if kind == self._last_limit_kind and now - self._last_limit_at < debounce:
+                return
+            self._last_limit_kind = kind
+            self._last_limit_at = now
+        clean = plan.sanitize_message(line)[:200]
+        self.plan.record_limit(kind, clean)
+        status, level = _limit_status(kind)
+        self._set(status, level)
+        self.note(f"limit erkannt ({kind}): {clean} - kein automatischer WARP-Hop")
 
     def hop_in_progress(self) -> bool:
         return self._hop_guard.locked()
 
-    def _chain(self) -> None:
-        if not self._hop_guard.acquire(blocking=False):
-            self.note("hop läuft bereits")
-            return
+    def set_plan_override(self, value: str) -> str:
+        normalized = self.plan.set_override(value)
+        block = self.cfg.get("plan")
+        if not isinstance(block, dict):
+            block = {}
+            self.cfg["plan"] = block
+        block["override"] = normalized
         try:
-            self._set("neue ip wird geholt", "busy")
-            ip, message = self.warp.hop(self.address if self.address != "-" else "")
-            self.warp_state = self.warp.status() if self.warp.available() else "missing"
-            if not ip:
-                self.note(f"hop fehlgeschlagen: {message}")
-                self._set("hop fehlgeschlagen", "bad")
-                return
-            with self.lock:
-                self.address = ip
-                self.hops += 1
-            self.note(message)
-
-            if self.banner_on:
-                self.dismiss_banner()
-            self.compress(send_continue=True)
-            self._set("beobachtet", "ok")
-        finally:
-            self._hop_guard.release()
+            config.save(self.cfg)
+        except OSError as exc:
+            self.note(f"plan-einstellung nicht gespeichert: {exc}")
+        threading.Thread(
+            target=self.plan.refresh, kwargs={"force": True}, name="plan-refresh", daemon=True
+        ).start()
+        self.note(f"plan override: {normalized}")
+        return normalized
 
     def dismiss_banner(self) -> None:
         if not self.cfg["compress"].get("restart_desktop", True):

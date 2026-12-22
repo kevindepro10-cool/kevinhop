@@ -55,12 +55,17 @@ DEFAULTS = {
         "auto_continue": True,
         "continue_text": "weiter",
         "post_delay": 6.0,
-        "restart_desktop": True,
+        "restart_desktop": False,
         "desktop_exe": "OpenCode.exe",
     },
     "tokens": {
         "context_limit": 200000,
         "compact_at": 170000,
+    },
+    "plan": {
+        "override": "auto",
+        "usage_url": "",
+        "refresh_seconds": 60,
     },
 }
 

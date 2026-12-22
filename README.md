@@ -1,9 +1,10 @@
 # kevin hop
 
-Your own build. Keeps OpenCode working at the free limit: spots the limit line in
-the log, gets a fresh address through Cloudflare WARP, drops the limit banner,
-compresses the chat, and types `weiter` for you. After that the same chat keeps
-going where it stopped.
+Your own build. Plan-aware and honest about OpenCode limits: kevin hop detects
+whether you are on Free or a paid OpenCode Go plan, reads official Go usage from
+the usage API when available, reports limits instead of trying to bypass them,
+and never rotates WARP, restarts OpenCode or compacts the chat automatically on a
+limit. Manual "Get a new IP" hops and manual chat compression stay available.
 
 Windows 10/11 uses an openhop-style WebView2 window (pywebview + pythonnet +
 CoreCLR); Linux / fallback uses the Tk UI. Plain Python 3.9+ for the engine.
@@ -26,7 +27,8 @@ CoreCLR); Linux / fallback uses the Tk UI. Plain Python 3.9+ for the engine.
 | `kevinhop/logwatch.py` | tails the newest `*.log`, signature match |
 | `kevinhop/sender.py` | `SendInput` / `xdotool` / JSON hook |
 | `kevinhop/doctor.py` | preflight checks and repair order |
-| `kevinhop/engine.py` | the chain: limit → hop → banner → compress → weiter |
+| `kevinhop/plan.py` | plan detection (local `auth.json` key + official Go usage API, read-only, tokens never logged), quota cache/backoff, limit classification and limit state |
+| `kevinhop/engine.py` | log watch, manual hop, manual compress, honest limit detection/status (no automatic limit chain) |
 | `kevinhop/webui.py` | openhop-style WebView2 front end: API bridge over `window.pywebview` (styles API, settings, ranking, reports, VPN/endpoints, GitHub release updater), Win32 frame, hardened backend, state/token readers |
 | `installer/installer.py` | kevin-hop-styled setup GUI + silent/update/uninstall CLI; installs to `%LOCALAPPDATA%\Programs\kevin-hop`, shortcuts, HKCU uninstall entry |
 | `build_installer.ps1` | builds `dist\kevin-hop-setup-<version>.exe` (PyInstaller onefile, embeds `dist\kevin-hop.exe` as payload) |
@@ -110,8 +112,9 @@ IP changes*, *Warn me about updates*):
   spawned in the background via PowerShell/NotifyIcon so it never blocks the UI.
   Nothing is drawn inside the app window itself.
 - **Triggers** — the backend watches real state transitions in `get_state()`
-  (health turning bad, egress IP changing) and fires the notification once per
-  transition.
+  (health turning bad, egress IP changing, a new plan limit appearing) and fires
+  the notification once per transition. Limit alerts can be switched off with
+  *Warn me about limits* (`notify_limits`, toggle in the Plan card).
 - **Send test notification** — the Settings button cycles info/problem/hop
   samples and fires the native notification immediately.
 
@@ -157,9 +160,9 @@ writes the `HKCU\...\Uninstall\kevin-hop` entry, copies itself as
 CLI modes (used by tests and by the updater):
 
 ```text
-kevin-hop-setup-1.0.3.exe --silent [--dir <path>] [--no-shortcuts] [--no-registry] [--launch] [--result <json>]
-kevin-hop-setup-1.0.3.exe --update --launch [--dir <path>]
-kevin-hop-setup-1.0.3.exe --uninstall [--silent]
+kevin-hop-setup-1.1.0.exe --silent [--dir <path>] [--no-shortcuts] [--no-registry] [--launch] [--result <json>]
+kevin-hop-setup-1.1.0.exe --update --launch [--dir <path>]
+kevin-hop-setup-1.1.0.exe --uninstall [--silent]
 ```
 
 `--update` waits for a running `kevin-hop.exe` to release the file, replaces it
@@ -190,6 +193,8 @@ update flow, download/source links and privacy notes.
 ## Screens
 
 **Simple view** — health card ("Everything is working" / Protected pill),
+plan & quota card (plan badge, official Go usage bars, honest limit banner, plan
+override select, Refresh button, "Automatic WARP hops on limits: off"),
 token usage card, three actions (Launch OpenCode Desktop, Launch OpenCode CLI,
 Get a new IP), TURBO card, protection status and footer; hidden sections sit in
 the scrollable area below. **Advanced / Ranking** tabs use openhop's original
@@ -236,6 +241,16 @@ and "Start with Windows" writes/removes the `kevin-hop` value in
   (info/problem/hop/update) bottom-right of the desktop, driven by real health/IP
   transitions and the Settings test button. Deep reset clears only kevin hop's
   local ranking profile/counters, never WARP keys or openhop files.
+- **Plan & quota handling** — `plan.py` reads the local OpenCode `auth.json` key
+  in read-only mode (the key is never stored, logged or returned), probes the
+  official `GET https://opencode.ai/inference/go/v1/usage` endpoint for Go
+  usage windows (5-hour rolling, weekly, monthly with reset times), and falls
+  back to `unknown` on missing/expired keys or network errors. A manual override
+  (`auto`, `free`, `go`, `go_plus`, `go_teams`, `unlimited`) is available in the
+  Plan card. Limit lines are classified (`free_limit`, `go_usage`, `rate_limit`,
+  `quota`, `unknown`), debounced, shown honestly in the Plan card/health status
+  and notified once. Automatic WARP hops, OpenCode restarts, banner removal and
+  automatic new chats on limits are disabled; manual hops and compression remain.
 - **Hardening & reliability** — links are validated (`open_link` https only,
   `open_external_url` http(s) only, no credentials/whitespace, max 2048 chars);
   endpoint probes run concurrently (max 8) and are cached 15 s, and
@@ -250,30 +265,51 @@ and "Start with Windows" writes/removes the `kevin-hop` value in
   `-wal`) so OpenCode writes refresh immediately. All state stays under
   `%APPDATA%\openhop\`; stock openhop files are never modified.
 
-## The chain, in order
+## Limit handling, in order
 
-1. Tailer matches a limit signature in the newest OpenCode log.
-2. `warp-cli disconnect` → `connect`, wait for `Connected`.
-3. Egress read through `127.0.0.1:40000` (`cdn-cgi/trace`), same IP retries up to
-   `verify_attempts`.
-4. `OpenCode.exe` killed and relaunched, which clears the limit banner.
-5. `compress.command` (`/compact`) is typed into the window, then after
-   `post_delay` the `continue_text` (`weiter`).
+1. Tailer reads the newest OpenCode log and `plan.classify_limit_line()` decides
+   whether a matched line is a real limit or a benign rate-limit header/log line.
+2. Real limits are debounced per kind and recorded in `PlanManager` with an
+   honest reset estimate (daily reset for Free, earliest limited usage window for
+   Go, short wait for rate limits).
+3. Engine status/health and the Plan card show the limit, its kind, reset time and
+   what OpenCode offers instead (other options, free models, "Use balance").
+4. A native Windows notification fires once per new limit event.
+5. No WARP hop, OpenCode restart, banner removal or `/compact` is triggered by a
+   limit. Manual "Get a new IP" and manual compression still work.
 
 Config keys that matter:
 
 | key | default | why |
 |---|---|---|
-| `compress.command` | `/compact` | the command typed to compress the chat |
-| `compress.continue_text` | `weiter` | what gets typed after compression |
-| `compress.post_delay` | `6.0` | seconds between compress and continue |
-| `compress.restart_desktop` | `true` | kill+relaunch OpenCode to drop the banner |
+| `plan.override` | `auto` | `auto` detects via auth key + usage API; manual override pins the plan |
+| `plan.usage_url` | `""` | optional official usage URL override (default endpoint otherwise) |
+| `plan.refresh_seconds` | `60` | usage polling interval (15–3600 s, clamped) |
+| `compress.command` | `/compact` | the command typed for manual compression |
+| `compress.continue_text` | `weiter` | what gets typed after manual compression |
+| `compress.post_delay` | `6.0` | seconds between manual compress and continue |
+| `compress.restart_desktop` | `false` | legacy banner-removal flag; automatic restart on limits is off |
 | `tokens.context_limit` | `200000` | context window for the meter |
 | `tokens.compact_at` | `170000` | marker and threshold |
 | `warp.proxy_port` | `40000` | must match the port OpenCode is proxied through |
 
 ## Limits named
 
+- **Plan detection:** official docs name OpenCode Go, Go Plus and Go Teams; there
+  is no documented "Unlimited" plan, so `unlimited` is offered as a manual
+  override for paid plans without Go quota polling. Auto-detection relies on a
+  local OpenCode API key; expired/invalid keys, missing keys or network errors
+  resolve to `unknown` or keep the last known paid state, never to a fake quota.
+- **No limit bypass:** kevin hop does not rotate IPs, restart OpenCode, remove the
+  limit card or open new chats automatically when a limit is reported. The
+  legacy auto-rotate/new-chat/banner toggles are disabled in the UI and rejected
+  by the backend.
+- **Notifications:** limit notifications fire once per new limit event and can be
+  disabled with the `notify_limits` app setting.
+- **Tests:** `python -m unittest discover -s tests -v` covers plan detection
+  (mocked usage API), limit classification/debounce/expiry, no automatic
+  hop/restart/compaction, manual hop, UI health wording, notifications, plan
+  settings and the untouched real `app_settings.json` check.
 - The token counters come from the local OpenCode DB (`session_v2`), cached
   about a minute; the health "projects / chats" counts also come from that DB.
 - "New IPs that worked" counts this app's hops and persists in

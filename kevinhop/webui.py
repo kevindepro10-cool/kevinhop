@@ -41,7 +41,7 @@ except ImportError:  # pragma: no cover - non-Windows fallback
 
 from . import __version__ as _PKG_VERSION
 
-APP_VERSION = str(_PKG_VERSION).strip() or "1.0.3"
+APP_VERSION = str(_PKG_VERSION).strip() or "1.1.0"
 WINDOW_TITLE = f"kevin hop {APP_VERSION}"
 MIN_W, MIN_H = 980, 680  # openhop's minimum; pywebview applies it to the frameless outer window
 CREATE_W, CREATE_H = 1180, 680  # pywebview drops the 16x39 frame, giving the 1164x641 client of the screenshot
@@ -101,7 +101,7 @@ try:
 except Exception as exc:  # pragma: no cover - the Tk UI remains the fallback
     raise RuntimeError(f"WebView2/pythonnet is not available: {exc}") from exc
 
-from . import config, engine as engine_mod, themes, warp  # noqa: E402
+from . import config, engine as engine_mod, plan as plan_mod, themes, warp  # noqa: E402
 
 AUTOSTART_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 AUTOSTART_NAME = "kevin-hop"
@@ -938,7 +938,10 @@ APP_SETTING_DEFAULTS = {
     "share_usage": True,
     "auto_tor": False,
     "turbo": True,
-    "new_chat_on_limit": True,
+    "new_chat_on_limit": False,
+    "notify_limits": True,
+    "plan_override": "auto",
+    "usage_refresh_seconds": 60,
     "language": "auto",
     "theme": themes.DEFAULT_ID,
 }
@@ -1076,6 +1079,9 @@ class Api:
         self._db_cache: tuple[float, str, float, dict] | None = None
         self._notif_health: str | None = None
         self._notif_ip: str = ""
+        self._notif_limit_at: float = 0.0
+        self._notif_limit_kind: str = ""
+        self._notif_limit_active: bool = False
         self._notif_update_ready: bool = False
         self._update_lock = threading.Lock()
         self._update_checking = False
@@ -1105,6 +1111,23 @@ class Api:
             saved_custom = self._prefs.get("custom_themes") if isinstance(self._prefs.get("custom_themes"), list) else []
         themes.set_custom(saved_custom)
         self._settings = self._load_settings()
+        self._settings["new_chat_on_limit"] = False
+        self._settings["hide_limit_banner"] = False
+        self._engine.banner_on = False
+        cfg_override = self._engine.plan.override
+        saved_override = plan_mod.normalize_override(self._settings.get("plan_override", "auto"))
+        if cfg_override != "auto":
+            self._settings["plan_override"] = cfg_override
+        elif saved_override != "auto":
+            self._engine.set_plan_override(saved_override)
+            self._settings["plan_override"] = saved_override
+        else:
+            self._settings["plan_override"] = "auto"
+        try:
+            secs = int(float(self._settings.get("usage_refresh_seconds", 60)))
+        except (TypeError, ValueError):
+            secs = 60
+        self._settings["usage_refresh_seconds"] = self._engine.plan.set_refresh_seconds(secs)
         self._theme = themes.normalize(self._settings.get("theme"))
         self._settings["theme"] = self._theme
         try:
@@ -1141,7 +1164,7 @@ class Api:
         self._edge_override = override if override == "auto" or override in self._edge_pool else "auto"
         self._desktop_service_wired = bool(self._prefs.get("desktop_service_wired", True))
         self._keeper_on = bool(self._prefs.get("keeper_on", True))
-        self._guard_on = bool(self._prefs.get("guard_on", True))
+        self._guard_on = False  # automatic IP rotation on limits is intentionally off
         self._strict = bool(self._prefs.get("strict", False))
         self._firewall = bool(self._prefs.get("firewall", False))
         self._auto_resume = bool(
@@ -1166,6 +1189,7 @@ class Api:
 
         threading.Thread(target=self._warp_loop, name="openhop-warp", daemon=True).start()
         threading.Thread(target=self._stats_loop, name="openhop-stats", daemon=True).start()
+        threading.Thread(target=self._plan_loop, name="kevin-hop-plan", daemon=True).start()
         if os.environ.get("KEVIN_HOP_DISABLE_UPDATE") != "1":
             threading.Thread(target=self._update_loop, name="kevin-hop-updater", daemon=True).start()
 
@@ -1343,6 +1367,16 @@ class Api:
             except Exception:
                 _log("stats refresh failed:\n" + traceback.format_exc())
 
+    def _plan_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                self._engine.plan.refresh()
+            except Exception:
+                _log("plan refresh failed:\n" + traceback.format_exc())
+            interval = max(15.0, float(self._engine.plan.refresh_seconds or 60))
+            if self._stop.wait(interval):
+                break
+
     def _record_hops_locked(self, diff: int) -> None:
         if diff <= 0:
             return
@@ -1377,52 +1411,107 @@ class Api:
                 self._force_egress.set()
 
     # ---- state ----------------------------------------------------------
+    @staticmethod
+    def _limit_detail(limit: dict, plan_state: dict | None = None) -> str:
+        kind = str(limit.get("kind") or "unknown")
+        reset_at = float(limit.get("resets_at") or 0)
+        reset_txt = ""
+        if reset_at > time.time():
+            reset_txt = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(reset_at))
+        if kind == "free_limit":
+            when = f" around {reset_txt}" if reset_txt else ""
+            return (
+                "OpenCode's free usage limit was reached. Wait for the daily reset"
+                f"{when}, switch to another option OpenCode offers, or use a free model when available. "
+                "kevin hop does not rotate IPs to bypass limits."
+            )
+        if kind == "go_usage":
+            when = f" ({reset_txt})" if reset_txt else ""
+            return (
+                "Your OpenCode Go usage limit was reached. Wait for the reset"
+                f"{when}, switch to a free model, or enable 'Use balance' in OpenCode. "
+                "kevin hop does not rotate IPs to bypass limits."
+            )
+        if kind == "rate_limit":
+            return (
+                "OpenCode reported a rate limit (HTTP 429). Wait a moment and try again. "
+                "kevin hop does not rotate IPs to bypass limits."
+            )
+        if kind == "quota":
+            when = f" Reset: {reset_txt}." if reset_txt else ""
+            return (
+                "OpenCode reported an exhausted quota or balance. Check your plan or balance in OpenCode."
+                f"{when} kevin hop does not rotate IPs to bypass limits."
+            )
+        return (
+            "OpenCode reported a limit. Check OpenCode for the reset time or switch options. "
+            "kevin hop does not rotate IPs to bypass limits."
+        )
+
     def _health(self, snap: dict, warp_state: str) -> dict:
         running = bool(snap.get("running"))
         level = str(snap.get("level") or "")
         status = str(snap.get("status") or "").lower()
+        plan_state = snap.get("plan") if isinstance(snap.get("plan"), dict) else {}
+        limit = plan_state.get("limit") if isinstance(plan_state.get("limit"), dict) else {}
         if not running:
             return {
                 "status": "off",
-                "title": "openhop is off",
-                "sub": "OpenCode uses your normal connection, with your own IP: no IP changes and no automatic "
-                       "'continue'. Turn it on with the switch at the top.",
+                "title": "kevin hop is off",
+                "sub": "OpenCode uses your normal connection. Plan and limits are still shown honestly; "
+                       "automatic IP rotation on limits is off. Turn kevin hop on with the switch at the top.",
                 "issues": [],
             }
-        if "neue ip" in status or "hop" in status and level == "busy":
+        if "neue ip" in status or ("hop" in status and level == "busy"):
             return {
                 "status": "busy",
-                "title": "Rotating to a fresh IP…",
-                "sub": "This takes about 10–15 seconds. OpenCode will continue automatically.",
+                "title": "Getting a new IP…",
+                "sub": "This was started manually. OpenCode keeps running and no limit handling is triggered.",
                 "issues": [],
             }
         if "komprim" in status or "banner" in status:
             return {
                 "status": "busy",
-                "title": "Fixing the free limit…",
-                "sub": "OpenCode used up the free messages on this IP. openhop is getting a new one and will send "
-                       "'continue' for you. No need to do anything.",
+                "title": "Compacting the chat…",
+                "sub": "This was started manually. No IP rotation is triggered by limits.",
                 "issues": [],
             }
+        if limit.get("active"):
+            kind = str(limit.get("kind") or "unknown")
+            title = {
+                "free_limit": "Free limit reached",
+                "go_usage": "Go usage limit reached",
+                "rate_limit": "Rate limited by OpenCode",
+                "quota": "Quota reached",
+            }.get(kind, "OpenCode limit reached")
+            return {
+                "status": "warn",
+                "title": title,
+                "sub": self._limit_detail(limit, plan_state),
+                "issues": [],
+            }
+        issues: list[dict] = []
         if warp_state != "connected":
             missing = warp_state == "missing"
+            issues.append({
+                "level": "warn",
+                "title": "Cloudflare WARP isn't installed" if missing else "WARP isn't connected",
+                "detail": (
+                    "The warp-cli tool wasn't found. Install Cloudflare WARP if you want to route OpenCode "
+                    "through WARP or hop manually."
+                    if missing
+                    else "Cloudflare WARP is not connected. OpenCode can still work directly, but manual "
+                         "hops need WARP connected."
+                ),
+                "fix": "repair_warp",
+                "fix_label": "Repair" if missing else "Connect",
+            })
+        if issues:
             return {
                 "status": "warn",
                 "title": "Working, with warnings",
-                "sub": "OpenCode works, but something below should be turned on.",
-                "issues": [
-                    {
-                        "level": "warn",
-                        "title": "Cloudflare WARP isn't installed" if missing else "WARP isn't connected",
-                        "detail": (
-                            "The warp-cli tool wasn't found. Install Cloudflare WARP so kevin hop can get a new IP."
-                            if missing
-                            else "Cloudflare WARP is not connected. openhop can't get a new IP until the tunnel is back."
-                        ),
-                        "fix": "repair_warp",
-                        "fix_label": "Repair" if missing else "Connect",
-                    }
-                ],
+                "sub": "OpenCode works, but WARP is not connected for routing or manual hops.",
+                "issues": issues,
             }
         if level == "bad":
             return {
@@ -1439,10 +1528,27 @@ class Api:
                     }
                 ],
             }
+        plan_id = str(plan_state.get("plan") or "unknown")
+        label = str(plan_state.get("label") or "Unknown")
+        if plan_id in plan_mod.PAID_PLANS:
+            sub = (
+                f"{label} detected. Usage is checked through the official API when available. "
+                "Automatic IP rotation on limits is off."
+            )
+        elif plan_id == "free":
+            sub = (
+                "Free plan detected. Limits are reported honestly; automatic IP rotation on limits is off. "
+                "You can still hop manually."
+            )
+        else:
+            sub = (
+                "Plan not detected yet. Limits are reported honestly; automatic IP rotation on limits is off. "
+                "Pick your plan in the Plan card if needed."
+            )
         return {
             "status": "ok",
             "title": "Everything is working",
-            "sub": "OpenCode is connected through Cloudflare WARP and auto-rotates when you hit the limit.",
+            "sub": sub,
             "issues": [],
         }
 
@@ -1496,23 +1602,24 @@ class Api:
             used_ips = dict(self._used_ips)
             used_ips["back_at"] = _next_daily_reset() if used_ips.get("used_up") else 0
         running = bool(snap.get("running"))
+        plan_state = snap.get("plan") if isinstance(snap.get("plan"), dict) else self._engine.plan.state()
         db = self._db_counts()
         connected = warp_state == "connected"
         is_cf = _is_cloudflare(egress_ip)
         prefix = _normalize_v6_64(egress_ip)
         adapter = "CloudflareWARP" if connected else ""
         health = self._health(snap, warp_state)
-        self._detect_notifications(health, not running, egress_ip or prefix)
+        self._detect_notifications(health, not running, egress_ip or prefix, plan_state)
         status = str(snap.get("status") or "")
         rotating = bool(snap.get("level") == "busy" and ("neue ip" in status.lower() or "hop" in status.lower()))
         services = {
             "is_admin": bool(self._is_admin),
             "keeper_running": running and self._keeper_on,
-            "guard_running": running and self._guard_on,
+            "guard_running": False,
             "proxy_listening": bool(port_open),
             "firewall_installed": self._firewall,
             "keeper_task": running and self._keeper_on,
-            "guard_task": running and self._guard_on,
+            "guard_task": False,
             "auto_resume": self._auto_resume,
             "turbo": turbo,
         }
@@ -1580,6 +1687,7 @@ class Api:
             },
             "logs": logs,
             "egress": egress,
+            "plan": plan_state,
         }
 
     # ---- native Windows notifications (bottom-right of the screen) --------
@@ -1589,8 +1697,8 @@ class Api:
         except Exception:
             pass
 
-    def _detect_notifications(self, health: dict, off: bool, ip: str) -> None:
-        """Turn state transitions (problem, new IP) into native screen notifications."""
+    def _detect_notifications(self, health: dict, off: bool, ip: str, plan_state: dict | None = None) -> None:
+        """Turn state transitions (problem, new IP, plan limit) into native screen notifications."""
         toasts: list[tuple[str, str]] = []
         with self._lock:
             h = health if isinstance(health, dict) else {}
@@ -1612,6 +1720,28 @@ class Api:
                     self._notif_ip = clean_ip
                     if not off and bool(self._settings.get("notify_hops", True)):
                         toasts.append(("kevin hop", f"New IP: {clean_ip}"))
+            plan = plan_state if isinstance(plan_state, dict) else {}
+            limit = plan.get("limit") if isinstance(plan.get("limit"), dict) else {}
+            active = bool(limit.get("active"))
+            at = float(limit.get("at") or 0)
+            kind = str(limit.get("kind") or "")
+            if active:
+                if not self._notif_limit_active or at != self._notif_limit_at or kind != self._notif_limit_kind:
+                    self._notif_limit_active = True
+                    self._notif_limit_at = at
+                    self._notif_limit_kind = kind
+                    if not off and bool(self._settings.get("notify_limits", True)):
+                        titles = {
+                            "free_limit": "Free limit reached",
+                            "go_usage": "Go usage limit reached",
+                            "rate_limit": "Rate limited by OpenCode",
+                            "quota": "Quota reached",
+                        }
+                        title = titles.get(kind, "OpenCode limit reached")
+                        body = self._limit_detail(limit, plan)
+                        toasts.append(("kevin hop", f"{title}: {body}"))
+            else:
+                self._notif_limit_active = False
         for title, body in toasts:
             self._native_toast_async(title, body)
 
@@ -1619,6 +1749,9 @@ class Api:
         data = dict(self._settings)
         data["hide_limit_banner"] = bool(self._engine.banner_on)
         data["turbo"] = bool(self._settings.get("turbo", True))
+        data["plan_override"] = self._engine.plan.override
+        data["usage_refresh_seconds"] = int(self._engine.plan.refresh_seconds)
+        data["notify_limits"] = bool(self._settings.get("notify_limits", True))
         # Autostart lives in the Windows Run key (value "kevin-hop"), not in the
         # shared openhop settings file, so reading it cannot fight openhop's own entry.
         data["start_with_windows"] = _autostart_registered()
@@ -1626,6 +1759,23 @@ class Api:
         data["tray_available"] = False
         data["ui_lang"] = self._ui_lang()
         return data
+
+    def get_plan(self, refresh: bool = False) -> dict:
+        if refresh:
+            threading.Thread(
+                target=self._engine.plan.refresh, kwargs={"force": True}, name="plan-refresh", daemon=True
+            ).start()
+        state = self._engine.plan.state()
+        state["ok"] = True
+        state["refreshing"] = bool(self._engine.plan.refreshing())
+        state["notify_limits"] = bool(self._settings.get("notify_limits", True))
+        return state
+
+    def refresh_plan(self) -> dict:
+        return self.get_plan(True)
+
+    def set_plan_override(self, value: str) -> dict:
+        return self.set_app_setting("plan_override", value)
 
     def _themes_meta(self) -> list[dict]:
         return themes.list_meta()
@@ -1766,6 +1916,24 @@ class Api:
             self._settings["language"] = value
             self._save_settings()
             return {"ok": True, "message": "", "ui_lang": self._ui_lang(), "value": value}
+        if key == "plan_override":
+            normalized = plan_mod.normalize_override(value)
+            self._engine.set_plan_override(normalized)
+            with self._lock:
+                self._settings[key] = normalized
+                self._save_settings()
+            message = "Plan set to auto-detect." if normalized == "auto" else f"Plan set to {plan_mod.PLAN_LABELS.get(normalized, normalized)}."
+            return {"ok": True, "message": message, "value": normalized, "plan": self._engine.plan.state()}
+        if key == "usage_refresh_seconds":
+            try:
+                secs = int(float(value))
+            except (TypeError, ValueError):
+                return {"ok": False, "message": "Invalid refresh interval."}
+            secs = self._engine.plan.set_refresh_seconds(secs)
+            with self._lock:
+                self._settings[key] = secs
+                self._save_settings()
+            return {"ok": True, "message": "", "value": secs}
         if key not in APP_SETTING_DEFAULTS:
             return {"ok": False, "message": f"Unknown setting: {key}"}
         default = APP_SETTING_DEFAULTS[key]
@@ -1776,8 +1944,21 @@ class Api:
         else:
             saved = value
         if key == "hide_limit_banner":
-            self._settings[key] = bool(saved)
-            self._engine.set_banner(bool(saved))
+            self._settings[key] = False
+            self._save_settings()
+            return {
+                "ok": False,
+                "message": "Automatic banner removal and OpenCode restarts on limits are off.",
+                "value": False,
+            }
+        elif key == "new_chat_on_limit":
+            self._settings[key] = False
+            self._save_settings()
+            return {
+                "ok": False,
+                "message": "Automatic new chats on limits are off.",
+                "value": False,
+            }
         elif key == "turbo":
             self._settings[key] = bool(saved)
             with self._lock:
@@ -1973,11 +2154,11 @@ class Api:
         if fix in ("hop", "new_ip", "rescue_stuck"):
             return self.hop_now()
         if fix in ("start_guard", "start_keeper"):
-            self._guard_on = True
+            self._guard_on = False
             self._keeper_on = True
             if not self._engine.running:
                 self._engine.toggle()
-            return {"ok": True, "message": "Protection is on."}
+            return {"ok": True, "message": "Background protection is on; automatic IP rotation on limits stays off."}
         if fix in ("warp_connect", "repair_warp"):
             return self.repair_warp_connection()
         if fix == "use_tor":
@@ -2073,8 +2254,14 @@ class Api:
     def toggle_worker(self, kind: str, on: bool) -> dict:
         kind = str(kind or "")
         if kind == "guard":
-            self._guard_on = bool(on)
-        elif kind == "keeper":
+            self._guard_on = False
+            return {
+                "ok": False,
+                "message": "Automatic IP rotation on limits is off. Use Get a new IP for a manual hop.",
+                "kind": kind,
+                "on": False,
+            }
+        if kind == "keeper":
             self._keeper_on = bool(on)
         else:
             return {"ok": False, "message": "Unknown worker."}
@@ -2755,6 +2942,7 @@ class Api:
             except Exception as exc:
                 return {"ok": False, "code": "collect", "message": str(exc), "text": "", "size": 0, "summary": {}}
             self._last_report = (text, now)
+        plan_state = self._engine.plan.state()
         summary = {
             "version": APP_VERSION,
             "warp": self._warp_state,
@@ -2762,6 +2950,8 @@ class Api:
             "hops": int(self._total_hops),
             "attachments": len(self._report_files),
             "theme": self._theme,
+            "plan": plan_state.get("plan", "unknown"),
+            "limit_active": bool(plan_state.get("limit_active")),
         }
         files = [{"name": f["name"], "size": f["size"]} for f in self._report_files]
         return {
@@ -2787,6 +2977,14 @@ class Api:
             "firewall": bool(self._firewall),
             "auto_resume": bool(self._auto_resume),
         }
+        plan_state = snap.get("plan") if isinstance(snap.get("plan"), dict) else self._engine.plan.state()
+        limit = plan_state.get("limit") if isinstance(plan_state.get("limit"), dict) else {}
+        usage = plan_state.get("usage") if isinstance(plan_state.get("usage"), dict) else {}
+        usage_bits = []
+        for name in ("rolling", "weekly", "monthly"):
+            win = usage.get(name)
+            if isinstance(win, dict):
+                usage_bits.append(f"{name} {win.get('percent', 0)}% ({win.get('status', 'ok')})")
         return "\n".join(
             [
                 "kevin hop diagnostic report",
@@ -2795,6 +2993,10 @@ class Api:
                 f"OS: {os.name} · {sys.platform} · Python {sys.version.split()[0]}",
                 f"WARP: {self._warp_state} · egress: {self._egress_ip or 'unknown'} · mode: {self._egress_mode} · port open: {self._port_open}",
                 f"Engine: {snap.get('status')} · hops {self._total_hops} · running {snap.get('running')}",
+                f"Plan: {plan_state.get('plan', 'unknown')} · label: {plan_state.get('label', 'Unknown')} · source: {plan_state.get('source', '')} · override: {plan_state.get('override', 'auto')} · key: {plan_state.get('key_status', 'unknown')}",
+                f"Plan usage: {' · '.join(usage_bits) or 'no official usage data'} · error: {plan_state.get('usage_error') or 'none'}",
+                f"Plan limit: active={bool(limit.get('active'))} · kind={limit.get('kind') or 'none'} · resets_at={int(limit.get('resets_at') or 0)}",
+                "Plan policy: automatic WARP hop on limits is off (manual hop only)",
                 f"Services: {json.dumps(services, sort_keys=True)} · theme: {self._theme} · clean endpoint: {self._clean_endpoint or 'auto'}",
                 f"Ranking: joined={bool(rank.get('joined'))} · handle={rank.get('handle', '') if rank.get('joined') else ''}",
                 f"Tokens: input {tokens.get('input', 0)} · output {tokens.get('output', 0)} · cache {tokens.get('cache_read', 0)} · sessions {tokens.get('sessions', 0)}",

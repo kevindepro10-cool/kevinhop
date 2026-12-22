@@ -44,11 +44,16 @@
     "auto_continue": true,
     "continue_text": "weiter",
     "post_delay": 6.0,
-    "restart_desktop": true,
+    "restart_desktop": false,
     "desktop_exe": "OpenCode.exe"
   },
   "tokens": {
     "context_limit": 200000,
     "compact_at": 170000
+  },
+  "plan": {
+    "override": "auto",
+    "usage_url": "",
+    "refresh_seconds": 60
   }
 }

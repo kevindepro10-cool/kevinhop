@@ -1293,7 +1293,400 @@
       if (STRINGS.es) {
         STRINGS.es["upd.title"] = "Nueva actualización disponible: kevin hop {v}";
       }
+      applyHonestLimitStrings();
+      refreshHonestStrings();
     } catch (e) { /* stock UI changed */ }
+  }
+
+  const HONEST_I18N_KEYS = new Set([
+    "ctl.guard", "ctl.guardDesc", "ctl.resumeDesc",
+    "ctl.newChat", "ctl.newChatDesc", "app.banner", "app.bannerDesc",
+  ]);
+  const HONEST_TIP_KEYS = new Set([
+    "guard", "newChat", "tabGuard", "hideBanner", "hop", "autoResume",
+  ]);
+
+  /* Update only the strings we patched, without resetting dynamic UI text. */
+  function refreshHonestStrings() {
+    if (typeof t !== "function") return;
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const key = el.dataset.i18n;
+      if (key && HONEST_I18N_KEYS.has(key)) el.textContent = t(key);
+    });
+    document.querySelectorAll("[data-tip]").forEach((el) => {
+      const tipName = el.dataset.tip;
+      if (!tipName || !HONEST_TIP_KEYS.has(tipName)) return;
+      const tip = t("tip." + tipName);
+      if (Array.isArray(tip)) {
+        el.setAttribute("data-tip-title", tip[0]);
+        el.setAttribute("data-tip-body", tip[1]);
+        if (tip[2]) el.setAttribute("data-tip-tech", tip[2]);
+        else el.removeAttribute("data-tip-tech");
+      }
+    });
+  }
+
+  /* Replace legacy auto-rotate wording with honest limit-handling copy. */
+  function applyHonestLimitStrings() {
+    if (typeof STRINGS === "undefined") return;
+    const en = STRINGS.en;
+    if (en) {
+      en["ctl.guard"] = "Auto-rotate on limit (off)";
+      en["ctl.guardDesc"] = "Automatic IP rotation on limits is off. kevin hop reports limits honestly; use Get a new IP for a manual hop.";
+      en["ctl.resumeDesc"] = "After a manual compress, types the continue text in your chat so it keeps going.";
+      en["tip.autoResume"] = ["Auto-continue", "After a manual compress, types the continue text in your OpenCode chat so the model keeps working."];
+      en["ctl.newChat"] = "New chat at the limit (off)";
+      en["ctl.newChatDesc"] = "Automatic new chats on limits are off. kevin hop reports limits honestly instead.";
+      en["custom.guard"] = "Reconnect at the limit (off)";
+      en["custom.guardDesc"] = "Automatic reconnects on limits are off. Use Get a new IP for a manual hop.";
+      en["tip.guard"] = ["Auto-rotate on limit (off)", "Automatic IP rotation on limits is off. kevin hop detects your plan, shows quota and limits honestly, and keeps manual hops available."];
+      en["tip.newChat"] = ["New chat at the limit (off)", "Automatic new chats on limits are off. kevin hop reports limits honestly instead."];
+      en["tip.tabGuard"] = ["Activity log", "Limit detections and manual hops appear here."];
+      en["log.empty.guard"] = "Nothing logged yet. Entries appear here when limits are detected or a manual hop runs.";
+      en["app.banner"] = "Keep the chat box when the limit hits (off)";
+      en["app.bannerDesc"] = "Automatic banner removal and OpenCode restarts on limits are off. kevin hop does not rotate IPs to bypass limits.";
+      en["tip.hideBanner"] = ["Keep the chat box (off)", "Automatic banner removal and OpenCode restarts on limits are off. kevin hop reports limits honestly instead."];
+      en["tip.hop"] = ["Get a new IP", "Manually gives OpenCode a new IP through WARP. Your chats are kept. Limits are never bypassed automatically."];
+    }
+    const es = STRINGS.es;
+    if (es) {
+      es["upd.title"] = "Nueva actualizaci\u00f3n disponible: kevin hop {v}";
+      es["ctl.guard"] = "Cambiar de IP al llegar al l\u00edmite (off)";
+      es["ctl.guardDesc"] = "El cambio autom\u00e1tico de IP al llegar al l\u00edmite est\u00e1 desactivado. kevin hop informa del l\u00edmite con honestidad; usa Conseguir una IP nueva para cambiar manualmente.";
+      es["ctl.resumeDesc"] = "Despu\u00e9s de una compresi\u00f3n manual, escribe el texto de continuaci\u00f3n en tu chat para que siga.";
+      es["tip.autoResume"] = ["Auto-continuar", "Despu\u00e9s de una compresi\u00f3n manual, escribe el texto de continuaci\u00f3n en tu chat de OpenCode para que el modelo siga trabajando."];
+      es["ctl.newChat"] = "Chat nuevo al llegar al l\u00edmite (off)";
+      es["ctl.newChatDesc"] = "Los chats nuevos autom\u00e1ticos al llegar al l\u00edmite est\u00e1n desactivados.";
+      es["custom.guard"] = "Reconectar al llegar al l\u00edmite (off)";
+      es["custom.guardDesc"] = "La reconexi\u00f3n autom\u00e1tica al llegar al l\u00edmite est\u00e1 desactivada.";
+      es["tip.guard"] = ["Cambiar de IP al llegar al l\u00edmite (off)", "El cambio autom\u00e1tico de IP al llegar al l\u00edmite est\u00e1 desactivado. kevin hop detecta tu plan, muestra cuota y l\u00edmites con honestidad y deja el cambio manual disponible."];
+      es["tip.newChat"] = ["Chat nuevo al llegar al l\u00edmite (off)", "Los chats nuevos autom\u00e1ticos al llegar al l\u00edmite est\u00e1n desactivados."];
+      es["tip.tabGuard"] = ["Registro de actividad", "Aqu\u00ed aparecen las detecciones de l\u00edmite y los cambios manuales de IP."];
+      es["log.empty.guard"] = "A\u00fan no hay nada. Aqu\u00ed aparecer\u00e1 cuando se detecte un l\u00edmite o se haga un cambio manual de IP.";
+      es["app.banner"] = "Mantener la caja del chat al llegar al l\u00edmite (off)";
+      es["app.bannerDesc"] = "La ocultaci\u00f3n autom\u00e1tica del aviso y los reinicios de OpenCode al llegar al l\u00edmite est\u00e1n desactivados. kevin hop no rota IPs para saltarse l\u00edmites.";
+      es["tip.hideBanner"] = ["Mantener la caja del chat (off)", "La ocultaci\u00f3n autom\u00e1tica del aviso y los reinicios de OpenCode al llegar al l\u00edmite est\u00e1n desactivados."];
+    }
+  }
+
+  function disableAutoLimitToggles() {
+    try {
+      const guard = document.getElementById("chkGuard");
+      if (guard) {
+        guard.disabled = true;
+        guard.checked = false;
+        guard.title = "Automatic IP rotation on limits is off";
+      }
+      const newChat = document.getElementById("chkNewChat");
+      if (newChat) {
+        newChat.disabled = true;
+        newChat.checked = false;
+        newChat.title = "Automatic new chats on limits are off";
+      }
+      const hideBanner = document.getElementById("chkHideBanner");
+      if (hideBanner) {
+        hideBanner.disabled = true;
+        hideBanner.checked = false;
+        hideBanner.title = "Automatic banner removal and OpenCode restarts on limits are off";
+      }
+    } catch (e) { /* stock UI changed */ }
+  }
+
+  /* ---------- OpenCode plan & honest quota card ---------- */
+  let planCard = null;
+  let planLast = null;
+  let planSelect = null;
+  let planBadge = null;
+  let planSource = null;
+  let planHint = null;
+  let planLimitBox = null;
+  let planUsageBox = null;
+  let planPolicy = null;
+  let planRefreshBtn = null;
+  let planNotify = null;
+
+  const PLAN_WINDOW_LABELS = {
+    rolling: "5-hour rolling",
+    weekly: "Weekly",
+    monthly: "Monthly",
+  };
+
+  function planResetText(ts) {
+    const n = Number(ts) || 0;
+    if (!n) return "";
+    try {
+      return new Date(n * 1000).toLocaleString(undefined, {
+        weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+      });
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function planLimitTitle(kind) {
+    if (kind === "free_limit") return "Free limit reached";
+    if (kind === "go_usage") return "Go usage limit reached";
+    if (kind === "rate_limit") return "Rate limited by OpenCode";
+    if (kind === "quota") return "Quota reached";
+    return "OpenCode limit reached";
+  }
+
+  function planLimitDetail(limit) {
+    const kind = (limit && limit.kind) || "unknown";
+    const reset = planResetText(limit && limit.resets_at);
+    if (kind === "free_limit") {
+      return "OpenCode's free usage limit was reached. Wait for the daily reset" +
+        (reset ? " (" + reset + ")" : "") +
+        ", switch to another option OpenCode offers, or use a free model when available. kevin hop does not rotate IPs to bypass limits.";
+    }
+    if (kind === "go_usage") {
+      return "Your OpenCode Go usage limit was reached. Wait for the reset" +
+        (reset ? " (" + reset + ")" : "") +
+        ", switch to a free model, or enable \"Use balance\" in OpenCode. kevin hop does not rotate IPs to bypass limits.";
+    }
+    if (kind === "rate_limit") {
+      return "OpenCode reported a rate limit (HTTP 429). Wait a moment and try again. kevin hop does not rotate IPs to bypass limits.";
+    }
+    if (kind === "quota") {
+      return "OpenCode reported an exhausted quota or balance. Check your plan or balance in OpenCode." +
+        (reset ? " Reset: " + reset + "." : "") +
+        " kevin hop does not rotate IPs to bypass limits.";
+    }
+    return "OpenCode reported a limit. Check OpenCode for the reset time or switch options. kevin hop does not rotate IPs to bypass limits.";
+  }
+
+  function planSourceText(plan) {
+    const src = String((plan && plan.source) || "");
+    if (src === "manual") return "manual override";
+    if (src === "api") return "via official usage API";
+    if (src === "auth") return "no OpenCode API key found";
+    if (src === "network") return "usage API unreachable";
+    if (src === "startup") return "checking...";
+    return "local detection";
+  }
+
+  function buildPlanCard() {
+    if (planCard) return;
+    const main = document.querySelector("main.main");
+    if (!main) return;
+    const layout = main.querySelector(".layout");
+    if (!layout) return;
+
+    planCard = mk("section", "kh-plan-card");
+    planCard.id = "khPlanCard";
+    planCard.setAttribute("aria-label", "OpenCode plan and quota");
+
+    const head = mk("div", "kh-plan-head");
+    const titleBox = mk("div", "kh-plan-titlebox");
+    titleBox.appendChild(mk("div", "kh-plan-kicker", "OpenCode plan"));
+    const titleRow = mk("div", "kh-plan-title-row");
+    planBadge = mk("span", "kh-plan-badge is-unknown", "Unknown");
+    planBadge.id = "khPlanBadge";
+    planSource = mk("span", "kh-plan-source", "");
+    planSource.id = "khPlanSource";
+    titleRow.append(planBadge, planSource);
+    titleBox.appendChild(titleRow);
+    head.appendChild(titleBox);
+
+    const actions = mk("div", "kh-plan-actions");
+    planSelect = mk("select", "kh-plan-select");
+    planSelect.id = "khPlanOverride";
+    planSelect.title = "Plan override";
+    [
+      ["auto", "Auto-detect"],
+      ["free", "Free"],
+      ["go", "Go"],
+      ["go_plus", "Go Plus"],
+      ["go_teams", "Go Teams"],
+      ["unlimited", "Unlimited / paid"],
+    ].forEach(([value, label]) => {
+      const opt = mk("option", "", label);
+      opt.value = value;
+      planSelect.appendChild(opt);
+    });
+    planSelect.addEventListener("change", async () => {
+      const a = api();
+      if (!a) return;
+      try {
+        const res = await a.set_app_setting("plan_override", planSelect.value);
+        if (res && res.plan) renderPlan(res.plan);
+        else await syncPlanFromApi();
+      } catch (e) { /* bridge not ready */ }
+    });
+    planRefreshBtn = mk("button", "kh-plan-btn", "Refresh");
+    planRefreshBtn.id = "khPlanRefresh";
+    planRefreshBtn.type = "button";
+    planRefreshBtn.addEventListener("click", async () => {
+      const a = api();
+      if (!a || typeof a.get_plan !== "function") return;
+      planRefreshBtn.disabled = true;
+      planRefreshBtn.textContent = "Checking...";
+      try {
+        if (typeof a.refresh_plan === "function") await a.refresh_plan();
+        else await a.get_plan(true);
+      } catch (e) { /* bridge not ready */ }
+      const poll = async (left) => {
+        try {
+          const p = await a.get_plan(false);
+          if (p) renderPlan(p);
+          if (left > 0 && p && p.refreshing) {
+            setTimeout(() => poll(left - 1), 1500);
+            return;
+          }
+        } catch (e) { /* bridge not ready */ }
+        planRefreshBtn.disabled = false;
+        planRefreshBtn.textContent = "Refresh";
+      };
+      setTimeout(() => poll(4), 1200);
+    });
+    planNotify = document.createElement("label");
+    planNotify.className = "kh-plan-notify";
+    planNotify.title = "Native Windows notification when a new limit is reported";
+    const planNotifyBox = document.createElement("input");
+    planNotifyBox.type = "checkbox";
+    planNotifyBox.id = "khPlanNotify";
+    planNotifyBox.checked = true;
+    planNotifyBox.addEventListener("change", async () => {
+      const a = api();
+      if (!a || typeof a.set_app_setting !== "function") return;
+      try {
+        const res = await a.set_app_setting("notify_limits", planNotifyBox.checked);
+        if (res && res.ok === false) planNotifyBox.checked = !planNotifyBox.checked;
+      } catch (e) { /* bridge not ready */ }
+    });
+    planNotify.append(planNotifyBox, mk("span", "", "Limit alerts"));
+    actions.append(planNotify, planSelect, planRefreshBtn);
+    head.appendChild(actions);
+    planCard.appendChild(head);
+
+    planHint = mk("div", "kh-plan-hint", "");
+    planHint.id = "khPlanHint";
+    planCard.appendChild(planHint);
+
+    planLimitBox = mk("div", "kh-plan-limit");
+    planLimitBox.id = "khPlanLimit";
+    planLimitBox.hidden = true;
+    planCard.appendChild(planLimitBox);
+
+    planUsageBox = mk("div", "kh-plan-usage");
+    planUsageBox.id = "khPlanUsage";
+    planCard.appendChild(planUsageBox);
+
+    planPolicy = mk("div", "kh-plan-policy", "Automatic WARP hops on limits: off · Manual hop stays available");
+    planPolicy.id = "khPlanPolicy";
+    planCard.appendChild(planPolicy);
+
+    main.insertBefore(planCard, layout);
+  }
+
+  function renderPlanUsage(plan) {
+    if (!planUsageBox) return;
+    planUsageBox.replaceChildren();
+    const usage = (plan && plan.usage) || {};
+    const rows = [];
+    ["rolling", "weekly", "monthly"].forEach((key) => {
+      const win = usage[key];
+      if (!win || typeof win !== "object") return;
+      const row = mk("div", "kh-plan-row");
+      const label = mk("span", "kh-plan-row-label", PLAN_WINDOW_LABELS[key] || key);
+      const bar = mk("span", "kh-plan-bar");
+      const fill = mk("span", "kh-plan-bar-fill" + (win.limited ? " is-limited" : ""));
+      const pct = Math.max(0, Math.min(100, Number(win.percent) || 0));
+      fill.style.width = pct + "%";
+      bar.appendChild(fill);
+      const val = mk("span", "kh-plan-row-val", pct.toFixed(pct % 1 ? 1 : 0) + "%");
+      const state = mk("span", "kh-plan-row-state" + (win.limited ? " is-limited" : ""),
+        win.limited ? "limit reached" : (win.status || "ok"));
+      const reset = planResetText(win.resets_at);
+      const meta = mk("span", "kh-plan-row-reset", reset ? "resets " + reset : "");
+      row.append(label, bar, val, state, meta);
+      rows.push(row);
+    });
+    if (rows.length) {
+      rows.forEach((row) => planUsageBox.appendChild(row));
+      return;
+    }
+    const planId = String((plan && plan.plan) || "unknown");
+    let msg = "";
+    if (plan && plan.usage_error) {
+      msg = "Usage check: " + plan.usage_error;
+    } else if (planId === "go" || planId === "go_plus" || planId === "go_teams") {
+      msg = "No official usage data returned for this key yet.";
+    } else if (planId === "free") {
+      msg = "Free plan has no Go usage endpoint. Limits appear here when OpenCode reports them.";
+    } else if (planId === "unlimited") {
+      msg = "Paid/unlimited plan selected. No quota polling is applied.";
+    } else {
+      msg = "Plan not detected. Pick your plan above if auto-detection cannot identify it.";
+    }
+    planUsageBox.appendChild(mk("div", "kh-plan-empty", msg));
+  }
+
+  function renderPlan(plan) {
+    if (!planCard || !plan) return;
+    planLast = plan;
+    const planId = String(plan.plan || "unknown");
+    if (planBadge) {
+      planBadge.textContent = plan.label || "Unknown";
+      planBadge.className = "kh-plan-badge " +
+        (plan.paid ? "is-paid" : planId === "free" ? "is-free" : "is-unknown") +
+        (plan.limit_active ? " is-limited" : "");
+    }
+    if (planSource) planSource.textContent = planSourceText(plan);
+    if (planNotify && typeof plan.notify_limits === "boolean") {
+      const box = document.getElementById("khPlanNotify");
+      if (box && document.activeElement !== box) box.checked = plan.notify_limits;
+    }
+    if (planSelect && document.activeElement !== planSelect) {
+      const want = String(plan.override || "auto");
+      planSelect.value = Array.from(planSelect.options).some((o) => o.value === want) ? want : "auto";
+    }
+    if (planHint) {
+      const hint = String(plan.hint || "");
+      planHint.textContent = hint + (plan.usage_error ? " " + plan.usage_error : "");
+    }
+    if (planLimitBox) {
+      const limit = plan.limit || {};
+      if (limit.active) {
+        planLimitBox.hidden = false;
+        planLimitBox.replaceChildren();
+        const head = mk("div", "kh-plan-limit-head");
+        head.append(
+          mk("strong", "kh-plan-limit-title", planLimitTitle(limit.kind)),
+          mk("span", "kh-plan-limit-count", limit.count ? "seen " + limit.count + "x" : "")
+        );
+        const body = mk("div", "kh-plan-limit-body", planLimitDetail(limit));
+        planLimitBox.append(head, body);
+      } else {
+        planLimitBox.hidden = true;
+        planLimitBox.replaceChildren();
+      }
+    }
+    renderPlanUsage(plan);
+    if (planPolicy) {
+      planPolicy.textContent = "Automatic WARP hops on limits: off · Manual hop stays available";
+    }
+  }
+
+  async function syncPlanFromApi() {
+    const a = api();
+    if (!a || typeof a.get_plan !== "function") return;
+    try {
+      const plan = await a.get_plan(false);
+      if (plan) renderPlan(plan);
+    } catch (e) { /* bridge not ready */ }
+  }
+
+  function installPlanHook() {
+    if (typeof window.renderState !== "function" || window.__khPlanHooked) return;
+    const orig = window.renderState;
+    window.renderState = function (s) {
+      const out = orig.apply(this, arguments);
+      try { if (s && s.plan) renderPlan(s.plan); } catch (e) { /* plan card must never break the UI */ }
+      try { disableAutoLimitToggles(); } catch (e) { /* stock UI changed */ }
+      return out;
+    };
+    window.__khPlanHooked = true;
   }
 
   /* ---------- boot ---------- */
@@ -1303,14 +1696,26 @@
     addStylesViewButton();
     buildStylesView();
     buildShell();
+    buildPlanCard();
+    installPlanHook();
+    disableAutoLimitToggles();
     installViewSwitch();
     restoreStoredView();
     syncFromApi();
+    syncPlanFromApi();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
-  window.addEventListener("pywebviewready", syncFromApi);
+  window.addEventListener("pywebviewready", () => {
+    installPlanHook();
+    syncFromApi();
+    syncPlanFromApi();
+  });
+  window.khPlan = {
+    state: () => planLast,
+    refresh: () => syncPlanFromApi(),
+  };
 
   window.khThemes = {
     open,
